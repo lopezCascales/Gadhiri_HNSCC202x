@@ -1,0 +1,517 @@
+
+
+
+# 1     CD99          7.337639e-04   Upregulated
+# 2   TUBB2A         -8.187109e-05 Downregulated
+# 3    SPARC          8.593735e-06   Upregulated
+# 4    SNX12          2.389459e-04   Upregulated
+# 5    RNF11         -5.738879e-05 Downregulated
+# 6     VASP          1.318659e-04   Upregulated
+# 7   MBOAT2         -1.115303e-04 Downregulated
+# 8     RHOC          3.629151e-04   Upregulated
+# 9   COL1A2          8.262547e-04   Upregulated
+# 10 ALOX15B         -1.255355e-04 Downregulated
+# 11  STARD4          1.735120e-04   Upregulated
+# 12    AQP3         -8.305207e-07 Downregulated
+# 13  HSPA1A          2.863521e-06   Upregulated
+# 14  INSIG1          6.475766e-06   Upregulated
+# 15  TGFB1I1         3.776936e-05   Upregulated
+
+#########################################################################################
+Opción 1: Usar tus coeficientes directamente en TCGA
+
+Más simple y recomendado si tu objetivo es testear si el modelo generaliza a TCGA.
+
+Pasos:
+
+    Normaliza los datos de TCGA (vst, log2TPM, o z-score).
+
+    Extrae solo los 15 genes.
+    
+gene_coef <- tribble(
+  ~gene,      ~coef,
+  "CD99",      7.337639e-04,
+  "TUBB2A",   -8.187109e-05,
+  "SPARC",     8.593735e-06,
+  "SNX12",     2.389459e-04,
+  "RNF11",    -5.738879e-05,
+  "VASP",      1.318659e-04,
+  "MBOAT2",   -1.115303e-04,
+  "RHOC",      3.629151e-04,
+  "COL1A2",    8.262547e-04,
+  "ALOX15B",  -1.255355e-04,
+  "STARD4",    1.735120e-04,
+  "AQP3",     -8.305207e-07,
+  "HSPA1A",    2.863521e-06,
+  "INSIG1",    6.475766e-06,
+  "TGFB1I1",   3.776936e-05
+)    
+
+    Aplica tu score:
+
+		scorei=β1⋅xi1+β2⋅xi2+⋯+β15⋅xi15
+		scorei​=β1​⋅xi1​+β2​⋅xi2​+⋯+β15​⋅xi15​
+
+    Normaliza el score entre 0 y 1:
+
+df$score_norm <- (df$score - min(df$score)) / (max(df$score) - min(df$score))
+
+
+# Extraer fpkm_uq_unstrand y convertir a log2(FPKM+1)
+
+fpkm <- assays(data)$fpkm_uq_unstrand
+log_fpkm <- log2(fpkm + 1)
+
+# Mapear ENSG IDs → nombres de genes (como “CD99”)
+
+ colnames(rowData(data))
+ # [1] "source"      "type"        "score"       "phase"       "gene_id"    
+ # [6] "gene_type"   "gene_name"   "level"       "hgnc_id"     "havana_gene"
+
+
+# Extraer los nombres comunes de los genes
+ensembl_ids <- rownames(data)
+gene_names <- rowData(data)$gene_name
+
+# 1. Reemplazar NAs o vacíos por ENSG ID
+gene_names[is.na(gene_names) | gene_names == ""] <- rownames(data)
+
+# 2. Convertir matriz a data.frame
+expr_mat <- as.data.frame(log_fpkm)
+
+# 3. Agregar columna de nombres de genes
+expr_mat <- expr_mat %>%
+  mutate(gene = gene_names) %>%
+  select(gene, everything())  # poner gene como primera columna
+
+# 4. Agrupar por gene name (pueden estar duplicados en GENCODE)
+expr_mat <- expr_mat %>%
+  group_by(gene) %>%
+  summarise(across(where(is.numeric), mean)) %>%
+  ungroup()
+  
+ head(expr_mat)
+
+
+# Tus coeficientes (modelo entrenado en nCounter)
+gene_coef <- tribble(
+  ~gene,      ~coef,
+  "CD99",      7.337639e-04,
+  "TUBB2A",   -8.187109e-05,
+  "SPARC",     8.593735e-06,
+  "SNX12",     2.389459e-04,
+  "RNF11",    -5.738879e-05,
+  "VASP",      1.318659e-04,
+  "MBOAT2",   -1.115303e-04,
+  "RHOC",      3.629151e-04,
+  "COL1A2",    8.262547e-04,
+  "ALOX15B",  -1.255355e-04,
+  "STARD4",    1.735120e-04,
+  "AQP3",     -8.305207e-07,
+  "HSPA1A",    2.863521e-06,
+  "INSIG1",    6.475766e-06,
+  "TGFB1I1",   3.776936e-05
+)
+
+# =======================
+# 1. Filtrar expr_mat con tus genes
+# =======================
+
+genes_model <- gene_coef$gene
+
+# Asegurarse de que expr_mat tenga columnas de muestras y fila con nombres de genes
+tcga_model_data <- expr_mat %>%
+  filter(gene %in% genes_model) %>%
+  pivot_longer(-gene, names_to = "sample_id", values_to = "expr") %>%
+  left_join(gene_coef, by = "gene") %>%
+  mutate(weighted = expr * coef) %>%
+  group_by(sample_id) %>%
+  summarise(score = sum(weighted)) %>%
+  ungroup()
+
+# =======================
+# 2. Normalizar score a [0, 1]
+# =======================
+tcga_model_data <- tcga_model_data %>%
+  mutate(score_norm = (score - min(score)) / (max(score) - min(score)))
+ 
+ 
+ 
+ 
+ # Extraer metadatos clínicos
+clinical_data <- as.data.frame(colData(data)) %>%
+  rownames_to_column("sample_id_rn") %>%
+  select(sample_id_rn, tissue_or_organ_of_origin)
+
+# Unir
+plot_df <- tcga_model_data %>%
+  left_join(clinical_data, by = c("sample_id" = "sample_id_rn"))
+
+library(ggplot2)
+
+plot_df <- plot_df %>%
+  mutate(region = case_when(
+    str_detect(tissue_or_organ_of_origin, regex("tongue|lip|mouth|mandible", ignore_case = TRUE)) ~ "Oral Cavity",
+    str_detect(tissue_or_organ_of_origin, regex("oropharynx|base of tongue|overlapping", ignore_case = TRUE)) ~ "Oropharynx",
+    str_detect(tissue_or_organ_of_origin, regex("larynx", ignore_case = TRUE)) ~ "Larynx",
+    str_detect(tissue_or_organ_of_origin, regex("nasal|nasopharynx|pharynx", ignore_case = TRUE)) ~ "Other HNSCC",
+    TRUE ~ "Other/Unknown"
+  ))
+
+svg("ViolinREgionanatomicTCGAHNSCC.svg")  
+ggplot(plot_df, aes(x = region, y = score_norm, fill = region)) +
+  geom_violin(trim = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.3) +
+  labs(
+    title = "Predicted Risk Score by Anatomical Region",
+    y = "Normalized Score (0–1)",
+    x = "Anatomical Region"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+ 
+ dev.off()
+ 
+ summary_table <- plot_df %>%
+  group_by(region) %>%
+  summarise(
+    mean_score = mean(score_norm, na.rm = TRUE),
+    sd_score = sd(score_norm, na.rm = TRUE),
+    n = n()
+  )
+
+# Guardar como CSV
+write_csv(summary_table, "TCGA_risk_score_summary_by_region.csv")
+ 
+ 
+ clinical_info <- as.data.frame(colData(data)) %>%
+  rownames_to_column("sample_id_rn") %>%
+  select(sample_id_rn, ajcc_pathologic_t, ajcc_pathologic_n)
+
+plot_df <- plot_df %>%
+  left_join(clinical_info, by = c("sample_id" = "sample_id_rn"))
+  
+  
+  plot_df <- plot_df %>%
+  mutate(T_stage_grouped = case_when(
+    str_starts(ajcc_pathologic_t, "T1") ~ "T1",
+    str_starts(ajcc_pathologic_t, "T2") ~ "T2",
+    str_starts(ajcc_pathologic_t, "T3") ~ "T3",
+    str_starts(ajcc_pathologic_t, "T4") ~ "T4",
+    TRUE ~ NA_character_
+  ))
+  
+  plot_df_T_valid <- plot_df %>%
+  filter(!is.na(T_stage_grouped) & !ajcc_pathologic_t %in% c("T0", "TX", "Tis"))
+  
+  svg("ViolinTstagecTCGAHNSCC.svg")  
+  ggplot(plot_df_T_valid, aes(x = T_stage_grouped, y = score_norm, fill = T_stage_grouped)) +
+  geom_violin(trim = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.3) +
+  labs(
+    title = "Predicted Risk Score by Grouped T Stage",
+    y = "Normalized Score (0–1)",
+    x = "T Stage (Grouped)"
+  ) +
+  theme_minimal()
+  dev.off()
+  
+  
+#   Subtipo original	Grupo
+# N1, N1a, N1b	N1
+# N2, N2a, N2b	N2
+# N3, N3a	N3
+# NX, N0, NA	excluir si quieres limpiar antes de graficar
+
+  plot_df <- plot_df %>%
+  mutate(N_stage_grouped = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "N0",
+    str_starts(ajcc_pathologic_n, "N1") ~ "N1",
+    str_starts(ajcc_pathologic_n, "N2") ~ "N2",
+    str_starts(ajcc_pathologic_n, "N3") ~ "N3",
+    TRUE ~ NA_character_
+  ))
+  
+  
+  plot_df_N_valid <- plot_df %>%
+  filter(!is.na(N_stage_grouped) & !ajcc_pathologic_n %in% c("NX"))
+
+svg("ViolinNstagecTCGAHNSCC.svg")
+ggplot(plot_df_N_valid, aes(x = N_stage_grouped, y = score_norm, fill = N_stage_grouped)) +
+  geom_violin(trim = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.3) +
+  labs(
+    title = "Predicted Risk Score by Grouped N Stage",
+    y = "Normalized Score (0–1)",
+    x = "N Stage (Grouped)"
+  ) +
+  theme_minimal()
+  dev.off()
+  
+  summary_N <- plot_df_N_valid %>%
+  group_by(N_stage_grouped) %>%
+  summarise(
+    mean_score = mean(score_norm, na.rm = TRUE),
+    sd_score = sd(score_norm, na.rm = TRUE),
+    n = n()
+  )
+
+write_csv(summary_N, "TCGA_risk_score_summary_by_N_stage_grouped.csv")
+
+
+plot_df_oral <- plot_df %>%
+  filter(region == "Oral Cavity")
+  
+  plot_df_oral <- plot_df_oral %>%
+  mutate(T_stage_grouped = case_when(
+    str_starts(ajcc_pathologic_t, "T1") ~ "T1",
+    str_starts(ajcc_pathologic_t, "T2") ~ "T2",
+    str_starts(ajcc_pathologic_t, "T3") ~ "T3",
+    str_starts(ajcc_pathologic_t, "T4") ~ "T4",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(T_stage_grouped) & !ajcc_pathologic_t %in% c("T0", "TX", "Tis"))
+  
+  svg("ViolinTstagecTCGAHNSCC_pralcavity.svg")
+  ggplot(plot_df_oral, aes(x = T_stage_grouped, y = score_norm, fill = T_stage_grouped)) +
+  geom_violin(trim = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.3) +
+  labs(
+    title = "Risk Score by Grouped T Stage (Oral Cavity)",
+    y = "Normalized Score (0–1)",
+    x = "T Stage"
+  ) +
+  theme_minimal()
+dev.off()
+
+summary_T_oral <- plot_df_oral %>%
+  group_by(T_stage_grouped) %>%
+  summarise(
+    mean_score = mean(score_norm, na.rm = TRUE),
+    sd_score = sd(score_norm, na.rm = TRUE),
+    n = n()
+  )
+
+write_csv(summary_T_oral, "TCGA_oral_cavity_score_by_T_stage.csv")
+
+plot_df_oral <- plot_df_oral %>%
+  mutate(N_stage_grouped = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "N0",
+    str_starts(ajcc_pathologic_n, "N1") ~ "N1",
+    str_starts(ajcc_pathologic_n, "N2") ~ "N2",
+    str_starts(ajcc_pathologic_n, "N3") ~ "N3",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(N_stage_grouped) & !ajcc_pathologic_n %in% c("NX"))
+  
+   svg("ViolinNstagecTCGAHNSCC_pralcavity.svg")
+  ggplot(plot_df_oral, aes(x = N_stage_grouped, y = score_norm, fill = N_stage_grouped)) +
+  geom_violin(trim = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.3) +
+  labs(
+    title = "Risk Score by Grouped N Stage (Oral Cavity)",
+    y = "Normalized Score (0–1)",
+    x = "N Stage"
+  ) +
+  theme_minimal()
+  dev.off()
+  
+  summary_N_oral <- plot_df_oral %>%
+  group_by(N_stage_grouped) %>%
+  summarise(
+    mean_score = mean(score_norm, na.rm = TRUE),
+    sd_score = sd(score_norm, na.rm = TRUE),
+    n = n()
+  )
+
+write_csv(summary_N_oral, "TCGA_oral_cavity_score_by_N_stage.csv")
+
+
+
+plot_df <- plot_df %>%
+  mutate(metastasis_status = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "No Metastasis",
+    str_starts(ajcc_pathologic_n, "N1") ~ "Metastasis",
+    str_starts(ajcc_pathologic_n, "N2") ~ "Metastasis",
+    str_starts(ajcc_pathologic_n, "N3") ~ "Metastasis",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(metastasis_status))
+  
+  
+  svg("predicteScore15genes.svg")
+  ggplot(plot_df, aes(x = metastasis_status, y = score_norm, fill = metastasis_status)) +
+  geom_violin(trim = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.3) +
+  labs(
+    title = "Predicted Score by Lymph Node Metastasis",
+    x = "Lymph Node Status",
+    y = "Normalized Predicted Score"
+  ) +
+  theme_minimal()
+  dev.off()
+  
+  summary_strict <- plot_df %>%
+  mutate(metastasis_strict = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "No Metastasis",
+    str_starts(ajcc_pathologic_n, "N2") ~ "Metastasis",
+    str_starts(ajcc_pathologic_n, "N3") ~ "Metastasis",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(metastasis_strict)) %>%
+  group_by(metastasis_strict) %>%
+  summarise(
+    n = n(),
+    mean_score = mean(score_norm, na.rm = TRUE),
+    sd_score = sd(score_norm, na.rm = TRUE),
+    median_score = median(score_norm, na.rm = TRUE),
+    IQR_score = IQR(score_norm, na.rm = TRUE),
+    min_score = min(score_norm, na.rm = TRUE),
+    max_score = max(score_norm, na.rm = TRUE)
+  )
+
+# Ver resultados
+print(summary_strict)
+
+# Guardar en archivo
+write_csv(summary_strict, "TCGA_score_stats_strict_N0_vs_N2N3.csv")
+
+
+# Primero: tabla con medias y SD para anotar
+stats_for_plot <- plot_df %>%
+  mutate(metastasis_strict = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "No Metastasis",
+    str_starts(ajcc_pathologic_n, "N2") ~ "Metastasis",
+    str_starts(ajcc_pathologic_n, "N3") ~ "Metastasis",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(metastasis_strict)) %>%
+  group_by(metastasis_strict) %>%
+  summarise(
+    mean_score = mean(score_norm, na.rm = TRUE),
+    sd_score = sd(score_norm, na.rm = TRUE)
+  )
+
+# Luego el gráfico con anotaciones
+plot_df_strict <- plot_df %>%
+  mutate(metastasis_strict = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "No Metastasis",
+    str_starts(ajcc_pathologic_n, "N2") ~ "Metastasis",
+    str_starts(ajcc_pathologic_n, "N3") ~ "Metastasis",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(metastasis_strict))
+
+ggplot(plot_df_strict, aes(x = metastasis_strict, y = score_norm, fill = metastasis_strict)) +
+  geom_violin(trim = FALSE) +
+  geom_jitter(width = 0.15, alpha = 0.3) +
+  stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "black") +
+  labs(
+    title = "Predicted Score by Lymph Node Status (N0 vs N2/N3)",
+    x = "Lymph Node Group",
+    y = "Normalized Predicted Score"
+  ) +
+  theme_minimal()
+  
+  
+  library(ggpubr)
+
+# Datos ya filtrados para el análisis estricto
+plot_df_strict <- plot_df %>%
+  mutate(metastasis_strict = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "No Metastasis",
+    str_starts(ajcc_pathologic_n, "N2") ~ "Metastasis",
+    str_starts(ajcc_pathologic_n, "N3") ~ "Metastasis",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(metastasis_strict))
+
+# Gráfico con Wilcoxon test y estrellitas
+svg("PredictedScore15genes_TCGAHNSCC.svg")
+ggviolin(plot_df_strict, x = "metastasis_strict", y = "score_norm", fill = "metastasis_strict",
+         add = "jitter", trim = FALSE) +
+  stat_compare_means(method = "wilcox.test", label = "p.signif", 
+                     comparisons = list(c("No Metastasis", "Metastasis"))) +
+  labs(
+    title = "Predicted Score by Lymph Node Status (N2/N3 vs N0)",
+    x = "Lymph Node Group",
+    y = "Normalized Predicted Score"
+  ) +
+  theme_minimal()
+  
+  stat_compare_means(method = "wilcox.test", label = "p.signif", 
+                   comparisons = list(c("N0", "N1"), c("N0", "N2"), c("N0", "N3")),
+                   p.adjust.method = "bonferroni")
+                   dev.off()
+                   
+                   
+                   plot_df_oral <- plot_df %>%
+  filter(region == "Oral Cavity") %>%
+  mutate(metastasis_strict = case_when(
+    str_starts(ajcc_pathologic_n, "N0") ~ "No Metastasis",
+    str_starts(ajcc_pathologic_n, "N2") ~ "Metastasis",
+    str_starts(ajcc_pathologic_n, "N3") ~ "Metastasis",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(metastasis_strict))
+  
+  
+  library(ggpubr)
+
+svg("PredictedScore15genes_TCGAHNSCC_oralcavity.svg")
+
+ggviolin(plot_df_oral, x = "metastasis_strict", y = "score_norm", fill = "metastasis_strict",
+         add = "jitter", trim = FALSE) +
+  stat_compare_means(method = "wilcox.test", label = "p.signif", 
+                     comparisons = list(c("No Metastasis", "Metastasis"))) +
+  labs(
+    title = "Predicted Score by Lymph Node Status (Oral Cavity Only)",
+    x = "Lymph Node Group",
+    y = "Normalized Predicted Score"
+  ) +
+  theme_minimal()
+  dev.off()
+  
+  summary_oral_strict <- plot_df_oral %>%
+  group_by(metastasis_strict) %>%
+  summarise(
+    n = n(),
+    mean_score = mean(score_norm, na.rm = TRUE),
+    sd_score = sd(score_norm, na.rm = TRUE),
+    median_score = median(score_norm, na.rm = TRUE),
+    IQR_score = IQR(score_norm, na.rm = TRUE)
+  )
+
+write_csv(summary_oral_strict, "oral_cavity_score_stats_N0_vs_N2N3.csv")
+
+# Wilcoxon exacto
+wilcox_res <- wilcox.test(score_norm ~ metastasis_strict, data = plot_df_oral)
+print(wilcox_res)
+                                                                              
+	Wilcoxon rank sum test with continuity correction
+
+data:  score_norm by metastasis_strict
+W = 6357, p-value = 8.762e-05
+alternative hypothesis: true location shift is not equal to 0
+
+
+                   
+#########################################################################################
+ Opción 2: Reentrenar un modelo glmnet en TCGA
+
+Solo tiene sentido si:
+
+    TCGA tiene etiquetas similares (por ejemplo, metástasis sí/no).
+
+    Quieres ver si los mismos genes también son seleccionados desde cero en TCGA.
+
+Problemas:
+
+    TCGA tiene muchas más muestras y ruido.
+
+    La anotación clínica (como metástasis) puede ser escasa o ruidosa.
+
+    Puede que no salgan los mismos genes (pero eso es también un resultado útil).
+    
+##########################################################################################
+    
