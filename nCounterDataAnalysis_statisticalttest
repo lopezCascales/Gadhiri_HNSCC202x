@@ -1,0 +1,253 @@
+
+
+####################
+
+Chien MP lab. 02 sept 2025
+script Maria Teresa Lopez-Cascales
+
+script ncounter Data with Normality test, and Statistical test. 
+
+Univariate tests to identify significant genes
+To identify genes associated with metastasis, we performed univariate tests comparing M (Metastasis) vs. NM (No-Metastasis) for each gene. Depending on distributional assumptions, we used the Shapiro-Wilk normality test to determine whether the two groups (Metastasis and No-Metastasis) followed a normal distribution. To assess the equality of variances, we performed the Fisher-Snedecor test. If the data were normally distributed with equal variances, an unpaired two-sample t-test was conducted. The t-test was unpaired as the samples originated from different patients, making the groups independent. Conversely, if the data were normally distributed but exhibited unequal variances, the Welch's t-test was applied. For data that were not normally distributed, we utilized the non-parametric Wilcoxon rank-sum test (Mann-Whitney U test), which does not assume equal variances. 39 genes passed the pre-specified significance threshold and we take them in consideration before the multivariate modeling using a logistic regression model.
+
+###################
+
+
+
+library(dplyr)
+library(tidyr)
+
+# Suppose your data frame is called 'data'
+# 'data' has dimensions: (#genes) x (1 + #samples), e.g.  (nGenes) x (1 + 81) 
+# The first column is GENEID, then M1..M43, NM1..NM38.
+
+# 1) Extract gene names and numeric matrix
+gene_names <- data$GENEID               # e.g. c("HSPA1A", "FN1", "COL1A1", ...)
+numeric_df <- data[, -1]                # all columns except GENEID
+
+# 2) Transpose the numeric part
+t_df <- t(numeric_df)  # Now rows = samples (M1..M43, NM1..NM38), columns = genes
+
+# 3) Assign the gene names as column names
+colnames(t_df) <- gene_names
+
+# 4) Convert to a data frame
+samples_df <- as.data.frame(t_df)
+
+# 5) Create a column 'SampleID' from the row names
+samples_df$SampleID <- rownames(t_df)
+
+# 6) Define 'Class' based on whether SampleID is M or NM
+samples_df$Class <- ifelse(grepl("^M", samples_df$SampleID), "M", "NM")
+
+# 7) Optional: Convert Class to factor
+samples_df$Class <- factor(samples_df$Class, levels = c("NM", "M"))
+
+# Now 'samples_df' has:
+#   - One row per sample (M1..M43, NM1..NM38)
+#   - One column per gene
+#   - 'SampleID' column
+#   - 'Class' column (M or NM)
+
+At this point, samples_df might look like:
+SampleID	HSPA1A	FN1	COL1A1	...	Class
+M1	4614	7431	147222	...	M
+M2	1954	20123	128454	...	M
+...	...	...	...	...	M
+M43	...	...	...	...	M
+NM1	...	...	...	...	NM
+NM2	...	...	...	...	NM
+NM38	...	...	...	...	NM
+
+head(samples_df)
+
+head(samples_df)
+      HSPA1A       FN1   COL1A1   COL1A2    SPARC  CDKN2A     TPM1    ACTA2  INSIG1  CAVIN1 TGFB1I1    CD99     MDK
+M1   4614.16   7430.94 147222.2 46275.73 80365.51 6673.09 19519.64  6072.85 6512.13 4850.57 1520.73 1438.57 1047.91
+M10  1034.00  76502.62 185942.0 75034.38 17570.82 5904.95  8937.60  7814.62 4729.53 1494.05 2380.33 1520.74 3659.93
+M11 26072.25  76831.40 210122.5 86268.33 77397.23 1652.26 36879.46 32366.74 5891.22 2643.16 3965.43 1903.85 3935.25
+M12  2003.70 155802.56 166363.1 65895.69 29700.48 3267.31 30601.89 10003.64 2170.68 2627.02 4962.92 1483.54 6039.08
+M13  2597.71  36443.27 243389.3 82741.03 64891.13  504.68 26191.25  4710.48 2841.03 5375.33 2431.49 1571.30 2256.71
+M14  1525.47  39160.59 172852.2 66676.73 24332.37 5169.01 18769.37  4224.08 2726.26 1715.07 2933.23 1495.45 3844.09
+      PDLIM7   LGALS1  FBLIM1    ACTN1   ITGA5    TIMP1   SNX12    ANXA5    VASP  SEC24D SampleID Class
+M1   4874.04 26853.33 5398.83 11852.29 3368.40  9288.68 2669.24 10225.93 6723.39 2349.00       M1     M
+M10  6214.68 36391.09 1806.39  8810.35 5248.30 33664.61 2001.26 12690.97 4465.24 3294.21      M10     M
+M11 10195.45 45441.27 4364.58 16282.81 9227.06 16352.77 2936.69  9461.62 4300.11 3307.04      M11     M
+M12 13098.36 66667.62 4013.52 20362.21 7883.67 55910.41 4232.95 11801.90 5120.28 3683.07      M12     M
+M13  4530.56 69877.60 2373.23 13418.62 6382.89 13096.48 4499.72 14971.08 3713.21 5029.20      M13     M
+M14  6481.08 28839.37 2708.88 11638.92 4842.64 10047.09 2800.51  8610.89 3544.68 2909.53      M14     M
+
+# Subset to remove SampleID if not needed as a predictor
+df_for_model <- samples_df %>%
+  select(-SampleID)  # keep only genes + Class
+  
+  
+  
+  library(caret)
+
+# For a quick train/test split:
+set.seed(123)
+trainIndex <- createDataPartition(df_for_model$Class, p = 0.7, list = FALSE)
+trainData <- df_for_model[trainIndex, ]
+testData <- df_for_model[-trainIndex, ]
+
+glm_fit <- glm(Class ~ ., data = trainData, family = binomial)
+pred_prob <- predict(glm_fit, newdata = testData, type = "response")
+pred_class <- ifelse(pred_prob > 0.5, "M", "NM")  # threshold
+
+confusionMatrix(factor(pred_class, levels = c("NM","M")),
+                testData$Class,
+                positive = "M")
+                
+                
+  ################################
+  
+  generate_plot <- function(gene, data) {
+    # Subset data for the gene
+    gene_data <- data %>% filter(GENEID == gene)
+    
+    # Shapiro-Wilk normality test for each group
+    sw_test_no_metastasis <- shapiro.test(gene_data$Normalized.score[gene_data$status == "NM"])
+    sw_test_metastasis <- shapiro.test(gene_data$Normalized.score[gene_data$status == "M"])
+    
+    # F-test for equal variances
+    var_test_result <- var.test(Normalized.score ~ status, data = gene_data)
+    
+    # Prepare for storing p-values
+    t_test_p_value <- NA
+    welch_t_test_p_value <- NA
+
+    # Conduct the t-tests
+    if (var_test_result$p.value >= 0.05) {
+        # Equal variances, use Student's t-test
+        t_test_result <- t.test(Normalized.score ~ status, data = gene_data, var.equal = TRUE)
+        t_test_p_value <- t_test_result$p.value
+    } else {
+        # Unequal variances, use Welch's t-test
+        welch_t_test_result <- t.test(Normalized.score ~ status, data = gene_data, var.equal = FALSE)
+        welch_t_test_p_value <- welch_t_test_result$p.value
+    }
+
+    # Compute Wilcoxon test
+    wilcox_test_result <- wilcox.test(Normalized.score ~ status, data = gene_data)
+    
+    # Check if p-value is less than 0.1 for any test
+    if (!is.na(t_test_p_value) && t_test_p_value < 0.1 || wilcox_test_result$p.value < 0.1 || !is.na(welch_t_test_p_value) && welch_t_test_p_value < 0.1) {
+        # Determine which test to use for annotation
+        test_to_use <- if (!is.na(t_test_p_value) && t_test_p_value < 0.1) {
+            "Student's t-test (equal variances)"
+        } else if (!is.na(welch_t_test_p_value) && welch_t_test_p_value < 0.1) {
+            "Welch's t-test (unequal variances)"
+        } else {
+            "Wilcoxon rank test (non-parametric)"
+        }
+
+
+# Prepare annotation data
+stat_results <- data.frame(
+    y.position = c(
+        if (!is.na(t_test_p_value) && t_test_p_value < 0.1) {
+            max(gene_data$Normalized.score) * 1.1  # For Student's t-test
+        } else if (!is.na(welch_t_test_p_value) && welch_t_test_p_value < 0.1) {
+            max(gene_data$Normalized.score) * 1.15  # Adjust for Welch's t-test
+        } else {
+            max(gene_data$Normalized.score) * 1.2  # For Wilcoxon test
+        },
+        max(gene_data$Normalized.score) * 1.2  # For the next label, can be adjusted similarly if needed
+    ),
+    group1 = c("M", "M"),
+    group2 = c("NM", "NM"),
+    label = c(
+        if (!is.na(t_test_p_value) && t_test_p_value < 0.1) {
+            paste0("Student's t-test: p = ", signif(t_test_p_value, 3))
+        } else if (!is.na(welch_t_test_p_value) && welch_t_test_p_value < 0.1) {
+            paste0("Welch's t-test: p = ", signif(welch_t_test_p_value, 3))
+        } else {
+            paste0("Wilcoxon: p = ", signif(wilcox_test_result$p.value, 3))
+        },
+        paste0("Test to use: ", test_to_use)
+    )
+)
+	
+	
+       # Generate boxplot
+        ggboxplot(gene_data, x = "status", y = "Normalized.score", color = "status",
+                  palette = c("#09E359", "#E31009"), ylab = "Normalized Score", xlab = "Status") +
+            ggtitle(paste("Gene:", gene)) +
+            stat_pvalue_manual(stat_results, label = "label", tip.length = 0) +
+            theme_classic() +
+            theme(plot.title = element_text(hjust = 0.5))
+    } else {
+        return(NULL)  # If p-value is not less than 0.1, return NULL
+    }
+}	
+
+library(ggpubr)
+library(dplyr)
+
+generate_plot <- function(gene, data) {
+    # Subset data for the gene
+    gene_data <- data %>% filter(GENEID == gene)
+    
+    # Perform Shapiro-Wilk normality test
+    sw_test_nm <- shapiro.test(gene_data$Normalized.score[gene_data$status == "NM"])
+    sw_test_m <- shapiro.test(gene_data$Normalized.score[gene_data$status == "M"])
+    
+    # Perform F-test for equal variances
+    var_test_result <- var.test(Normalized.score ~ status, data = gene_data)
+    
+    # Perform t-tests
+    student_t_test <- t.test(Normalized.score ~ status, data = gene_data, var.equal = TRUE)
+    welch_t_test <- t.test(Normalized.score ~ status, data = gene_data, var.equal = FALSE)
+    
+    # Perform Wilcoxon test
+    wilcox_test_result <- wilcox.test(Normalized.score ~ status, data = gene_data)
+    
+    # Annotate results
+    test_used <- if (student_t_test$p.value < 0.1 && var_test_result$p.value >= 0.05) {
+        "Student's t-test"
+    } else if (welch_t_test$p.value < 0.1) {
+        "Welch's t-test"
+    } else if (wilcox_test_result$p.value < 0.1) {
+        "Wilcoxon rank test"
+    } else {
+        "None (NS)"
+    }
+    
+    # Create annotation labels
+    annotations <- data.frame(
+        y.position = max(gene_data$Normalized.score) * c(1.05, 1.10, 1.15),
+        label = c(
+            paste0("Student's t: p = ", signif(student_t_test$p.value, 3)),
+            paste0("Welch's t: p = ", signif(welch_t_test$p.value, 3)),
+            paste0("Wilcoxon: p = ", signif(wilcox_test_result$p.value, 3))
+        ),
+        group1 = "M",
+        group2 = "NM"
+    )
+    
+    # Generate boxplot
+    ggplot <- ggboxplot(gene_data, x = "status", y = "Normalized.score", color = "status",
+                        palette = c("#09E359", "#E31009"), ylab = "Normalized Score", xlab = "Status") +
+        ggtitle(paste("Gene:", gene)) +
+        stat_pvalue_manual(annotations, label = "label", tip.length = 0.01) +
+        annotate("text", x = 1.5, y = max(gene_data$Normalized.score) * 1.2, 
+                 label = paste("Significant Test:", test_used), size = 4) +
+        theme_classic() +
+        theme(plot.title = element_text(hjust = 0.5))
+    
+    return(ggplot)
+}
+
+# List of unique genes
+genes <- unique(data$GENEID)
+
+# Generate plots for all genes
+plots <- lapply(genes, function(g) generate_plot(g, data))
+
+# Combine plots into a single layout
+num_rows <- ceiling(length(plots) / 5)  # Adjust columns as needed
+combined_plot <- ggarrange(plotlist = plots, ncol = 5, nrow = num_rows)
+
+# Save or display the combined plot
+print(combined_plot, width = 30, height = 20)
