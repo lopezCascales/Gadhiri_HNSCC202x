@@ -1,3 +1,4 @@
+
 ######################################################################################################
 # ===============================
 # R SCRIPT: Bootstrap AUC Analysis + Gene Plots
@@ -2981,3 +2982,1322 @@ tcga_risk_df <- data.frame(
 
 
 #  Now you have Risk Score calculated for each TCGA patient!
+
+
+###########################################################################################
+###########################################################################################
+###########################################################################################
+
+Previous Script Testing models
+
+################################################
+# Erasmus MC                                   #
+# Date> 25-02-2024                             # 
+# Copyright> script Chien's  lab               #
+# Creator>  PhD Maria Teresa Lopez-Cascales    #
+################################################
+################################################
+###                                          ###
+##                                            ##
+#     SCRIPT TO CALCULATE THE RISK SCORES      #
+##                                            ##    
+###                                          ###
+################################################
+################################################
+
+## You need > 
+## HIGH Computational power is necessary, better to run this script in the terminal
+## num_cores = 64
+
+### script done for R in the terminal 
+# (base) lopez_cascales@BM-581122AEE16D:~/celltype/celltyping$ R
+
+# R version 4.3.3 (2024-02-29) -- "Angel Food Cake"
+# Copyright (C) 2024 The R Foundation for Statistical Computing
+# Platform: x86_64-pc-linux-gnu (64-bit)
+
+# R is free software and comes with ABSOLUTELY NO WARRANTY.
+# You are welcome to redistribute it under certain conditions.
+# Type 'license()' or 'licence()' for distribution details.
+
+#  Natural language support but running in an English locale
+
+# R is a collaborative project with many contributors.
+# Type 'contributors()' for more information and
+# 'citation()' on how to cite R or R packages in publications.
+
+# To cite R in publications use:
+
+#   R Core Team (2024). _R: A Language and Environment for Statistical
+#   Computing_. R Foundation for Statistical Computing, Vienna, Austria.
+#   <https://www.R-project.org/>.
+
+
+################################################
+## Library collection
+
+library(readxl)      # For Read xlsx files input
+library(tidyr)       # For data manipulation
+library(caret)       # For data partitioning
+library(dplyr)       # For data manipulation
+library(parallel)    # For Parallelization of process (loop)
+library(doParallel)  # For Parallelization of process (loop)
+library(glmnet)      # For LASSO
+library(pROC)        # For AUC calculation
+
+################################################
+# Load data
+
+#data <- read_xlsx("heatmapSIG_round8_21022025.xlsx")
+#data <- read_xlsx("heatmapSIG_round8_POLASAIL_24022025.xlsx")
+data <- read_xlsx("heatmapSIG_round8_POLASAILTBP_24022025.xlsx")
+data <- read_xlsx("Untitheatmap26Zscore.xlsx") ## selection26
+
+
+colnames(data)
+
+colnames(data)
+#  [1] "GENEID" "M1"     "M10"    "M11"    "M12"    "M13"    "M14"    "M15"   
+#  [9] "M16"    "M17"    "M18"    "M19"    "M2"     "M20"    "M21"    "M22"   
+# [17] "M23"    "M24"    "M25"    "M26"    "M27"    "M28"    "M29"    "M3"    
+# [25] "M30"    "M31"    "M32"    "M33"    "M34"    "M35"    "M36"    "M37"   
+# [33] "M38"    "M39"    "M4"     "M40"    "M41"    "M42"    "M43"    "M5"    
+# [41] "M6"     "M7"     "M8"     "M9"     "NM1"    "NM10"   "NM11"   "NM12"  
+# [49] "NM13"   "NM14"   "NM15"   "NM16"   "NM17"   "NM18"   "NM19"   "NM2"   
+# [57] "NM20"   "NM21"   "NM22"   "NM23"   "NM24"   "NM25"   "NM26"   "NM27"  
+# [65] "NM28"   "NM29"   "NM3"    "NM30"   "NM31"   "NM32"   "NM33"   "NM34"  
+# [73] "NM35"   "NM36"   "NM37"   "NM38"   "NM4"    "NM5"    "NM6"    "NM7"   
+# [81] "NM8"    "NM9"   
+
+
+# Inspect first few rows
+head(data)
+
+# A tibble: 6 × 82
+#   GENEID      M1     M10    M11    M12    M13    M14    M15    M16    M17    M18
+#   <chr>    <dbl>   <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>
+#1 COL1A1 139399. 222494. 1.59e5 2.96e5 1.68e5 1.86e5 1.49e5 5.39e5 1.82e5 1.24e5
+# 2 SPARC   76095. 168991. 1.32e5 1.29e5 9.70e4 7.63e4 7.13e4 1.83e5 9.53e4 9.25e4
+# 3 COL1A2  43817.  91347. 6.31e4 1.01e5 6.50e4 4.49e4 5.55e4 1.17e5 6.93e4 4.80e4
+# 4 PFN1    35493.  43238. 6.09e4 6.09e4 4.58e4 5.11e4 3.01e4 3.05e4 4.51e4 3.15e4
+# 5 LGALS1  25426.  48117. 6.38e4 8.49e4 2.81e4 2.04e4 2.70e4 2.68e4 4.39e4 3.04e4
+# 6 MYH9    19186.  39019. 5.93e4 3.60e4 2.65e4 1.61e4 2.02e4 1.75e4 2.86e4 3.73e4
+# ℹ 71 more variables: M19 <dbl>, M2 <dbl>, M20 <dbl>, M21 <dbl>, M22 <dbl>,
+#   M23 <dbl>, M24 <dbl>, M25 <dbl>, M26 <dbl>, M27 <dbl>, M28 <dbl>,
+#   M29 <dbl>, M3 <dbl>, M30 <dbl>, M31 <dbl>, M32 <dbl>, M33 <dbl>, M34 <dbl>,
+#   M35 <dbl>, M36 <dbl>, M37 <dbl>, M38 <dbl>, M39 <dbl>, M4 <dbl>, M40 <dbl>,
+#   M41 <dbl>, M42 <dbl>, M43 <dbl>, M5 <dbl>, M6 <dbl>, M7 <dbl>, M8 <dbl>,
+#   M9 <dbl>, NM1 <dbl>, NM10 <dbl>, NM11 <dbl>, NM12 <dbl>, NM13 <dbl>,
+#   NM14 <dbl>, NM15 <dbl>, NM16 <dbl>, NM17 <dbl>, NM18 <dbl>, NM19 <dbl>, …
+
+# Prepare the data
+gene_names <- data$GENEID
+numeric_df <- data[, -1]
+t_df <- t(numeric_df)  # Transpose the numeric part
+colnames(t_df) <- gene_names
+samples_df <- as.data.frame(t_df)
+
+# Add SampleID and Class columns
+samples_df$SampleID <- rownames(t_df)
+samples_df$Class <- ifelse(grepl("^M", samples_df$SampleID), "M", "NM")
+samples_df$Class <- factor(samples_df$Class, levels = c("NM", "M"))
+
+# Remove SampleID for modeling purposes
+df_for_model <- samples_df %>%
+  select(-SampleID)
+  
+  
+# 1. RAW DATA
+# Extract gene names and numeric data (without GENEID)
+gene_names <- data$GENEID
+numeric_df <- data[, -1] 
+
+# Transpose so that rows = samples and columns = genes
+t_df <- t(numeric_df)
+colnames(t_df) <- gene_names
+samples_df_raw <- as.data.frame(t_df)
+
+# Create SampleID and Class columns for raw data
+samples_df_raw$SampleID <- rownames(t_df)
+samples_df_raw$Class <- ifelse(grepl("^M", samples_df_raw$SampleID), "M", "NM")
+samples_df_raw$Class <- factor(samples_df_raw$Class, levels = c("NM", "M"))
+
+
+# Separate M and NM samples
+M_samples <- data[, 2:44]  # Columns M1 to M43
+NM_samples <- data[, 45:81]  # Columns NM1 to NM38
+
+
+################################################
+
+
+
+# 2. Z-SCORE NORMALIZED DATA
+
+# Calculate NM mean and standard deviation per gene
+NM_mean <- rowMeans(NM_samples)
+sd <- apply(data[, 2:81], 1, sd)
+
+# Calculate Z-score per gene per sample
+# Calculate Z_scores with your custom calculation
+# (Assuming NM_mean and gene_sd have been computed appropriately for each gene)
+# Z_scores <- sweep(data[, 2:81], 1, NM_mean, "-") / gene_sd
+# Z_scores[is.na(Z_scores)] <- 0  # Handle division by zero
+
+Z_scores <- sweep(data[, 2:81], 1, NM_mean, "-") / apply(data[, 2:81], 1, sd)
+Z_scores[is.na(Z_scores)] <- 0  # Handle division by zero
+
+# Compute total risk score per sample
+Risk_Score <- colSums(Z_scores)
+
+# Determine cutoff (median)
+Risk_Score_Cutoff <- median(Risk_Score)
+
+# Classify samples into Low and High risk
+Risk_Classification <- ifelse(Risk_Score > Risk_Score_Cutoff, "High", "Low")
+
+# Add classification to results
+Risk_Results <- data.frame(Sample=colnames(Z_scores), Risk_Score, Classification=Risk_Classification)
+print(Risk_Results)
+write.csv(Risk_Results, "Risk_Results_POLASALTBP_Zscore.csv")
+print(Risk_Score_Cutoff)
+
+# The names(Risk_Score) should be something like c("M1", "M2", ..., "NM1", "NM2", ...)
+sample_names1 <- names(Risk_Score)
+
+sample_class1 <- ifelse(grepl("^M", sample_names1), "M", "NM")
+sample_class1 <- factor(sample_class1, levels = c("NM", "M"))  # negative = NM, positive = M
+
+
+results_dfZ <- data.frame(
+  Sample = sample_names1,
+  RiskScore = Risk_Score,
+  Class = sample_class1
+)
+
+head(results_dfZ)
+#     Sample RiskScore Class
+# M1      M1  1.065639     M
+# M10    M10 36.706892     M
+# M11    M11 50.786648     M
+# M12    M12 45.690218     M
+# M13    M13  7.108660     M
+# M14    M14 18.767813     M
+
+
+library(pROC)
+
+# Generate ROC curve
+roc_curve1 <- roc(results_dfZ$Class, results_dfZ$RiskScore, levels = c("NM", "M"))
+auc_value1 <- auc(roc_curve)
+cat("AUC =", auc_value, "\n")
+
+plot(roc_curve1, col = "blue", lwd = 2,
+     main = paste("ROC Curve\nAUC =", round(auc_value1, 3)))
+
+# Now, transpose the Z_scores so that rows are samples and columns are genes.
+t_Z <- t(Z_scores)
+colnames(t_Z) <- gene_names  # same gene names
+
+# Create the Z-score normalized data frame and add SampleID and Class
+samples_df_z <- as.data.frame(t_Z)
+samples_df_z$SampleID <- rownames(t_Z)
+samples_df_z$Class <- ifelse(grepl("^M", samples_df_z$SampleID), "M", "NM")
+samples_df_z$Class <- factor(samples_df_z$Class, levels = c("NM", "M"))
+
+# (Optional) Determine Risk_Score_Cutoff if needed later:
+Risk_Score <- colSums(Z_scores)
+Risk_Score_Cutoff <- median(Risk_Score)
+
+################################################
+# 3. WEIGHTED NORMALIZED DATA
+
+# Separate M and NM columns
+M_samples <- data[, grep("^M", colnames(data))]
+NM_samples <- data[, grep("^NM", colnames(data))]
+
+# Compute mean expression per gene for M and NM
+mean_M <- rowMeans(M_samples)
+mean_NM <- rowMeans(NM_samples)
+
+# Calculate the ratio for each gene (coefficient)
+ratio_M_NM <- mean_M / mean_NM
+# weights <- read.table("input_tableratios.txt")
+data$Ratio <- ratio_M_NM
+
+# We'll keep gene names as row names, and sample names as columns.
+# But first, let's store the ratio vector:
+gene_ratios <- data$Ratio  # numeric vector
+
+# Then remove the ratio from the data to avoid confusion
+data_no_ratio <- data[, !(names(data) %in% c("Ratio"))]
+
+# We also remove the first column GENEID from numeric data
+numeric_part <- data_no_ratio[, -1]  
+rownames(numeric_part) <- data_no_ratio$GENEID  # set gene names as rownames
+
+# Transpose so that samples are rows, genes are columns
+t_data <- t(numeric_part)  # Now we have a matrix with dimension: samples x genes
+
+
+# gene_ratios should match the order of columns in t_data (i.e., the same gene order).
+# Ensure that the gene_ratios vector is aligned properly with the columns of t_data.
+# If rownames(t_data) != GENEID order from original, you might need to reorder gene_ratios.
+
+weighted_expr <- sweep(t_data, 2, gene_ratios, FUN = "*")
+
+risk_score <- rowSums(weighted_expr, na.rm = TRUE)
+
+# Check structure
+str(risk_score)
+
+
+
+# Print a few values
+head(risk_score)
+#  Named num [1:81] 953909 1989612 1857581 1909751 1192921 ...
+#  - attr(*, "names")= chr [1:81] "M1" "M10" "M11" "M12" ...
+#        M1       M10       M11       M12       M13       M14 
+#  953909.2 1989612.3 1857580.9 1909751.3 1192921.1 1417739.7 
+
+
+# Cutoff
+Risk_Cutoff <- median(risk_score)
+print(Risk_Cutoff)
+# Classify
+Predicted_Class <- ifelse(risk_score >= Risk_Cutoff, "High", "Low")
+write.csv(Predicted_Class, "classWeigthed.csv")
+
+sample_names <- rownames(t_data)
+sample_class <- ifelse(grepl("^M", sample_names), "M", "NM")
+sample_class <- factor(sample_class, levels = c("NM", "M"))  # negative = NM, positive = M
+
+results_df <- data.frame(
+  Sample = sample_names,
+  RiskScore = risk_score,
+  Class = sample_class
+)
+sum(is.na(results_df$risk_score)) 
+results_df <- na.omit(results_df)
+str(results_df$risk_score)
+str(results_df$risk_score)
+head(results_df$risk_score)
+
+summary(results_df)
+# 'data.frame':	81 obs. of  3 variables:
+#  $ Sample   : chr  "M1" "M10" "M11" "M12" ...
+#  $ RiskScore: num  953909 1989612 1857581 1909751 1192921 ...
+#  $ Class    : Factor w/ 2 levels "NM","M": 2 2 2 2 2 2 2 2 2 2 ...
+#     Sample            RiskScore       Class  
+#  Length:81          Min.   : 267000   NM:38  
+#  Class :character   1st Qu.: 596270   M :43  
+#  Mode  :character   Median : 841402          
+#                     Mean   :1044134          
+#                     3rd Qu.:1414616          
+#                     Max.   :2590212       
+
+# Ensure sample names are aligned with risk_score
+sample_names <- names(risk_score)  
+
+# Ensure sample_class has correct names
+sample_class <- ifelse(grepl("^M", sample_names), "M", "NM")
+sample_class <- factor(sample_class, levels = c("NM", "M"))
+
+# Construct the dataframe
+results_df <- data.frame(
+  Sample = sample_names,
+  RiskScore = risk_score,  # This is now correctly mapped
+  Class = sample_class
+)
+
+# Check the structure
+str(results_df)
+head(results_df)
+# 'data.frame':	81 obs. of  3 variables:
+#  $ Sample   : chr  "M1" "M10" "M11" "M12" ...
+#  $ RiskScore: num  953909 1989612 1857581 1909751 1192921 ...
+#  $ Class    : Factor w/ 2 levels "NM","M": 2 2 2 2 2 2 2 2 2 2 ...
+#     Sample RiskScore Class
+# M1      M1  953909.2     M
+# M10    M10 1989612.3     M
+# M11    M11 1857580.9     M
+# M12    M12 1909751.3     M
+# M13    M13 1192921.1     M
+# M14    M14 1417739.7     M
+
+
+                    
+library(pROC)
+roc_curve <- roc(results_df$Class, results_df$RiskScore, levels = c("NM", "M"))
+auc_value <- auc(roc_curve)
+print(auc_value)
+
+# Plot ROC Curve
+plot(roc_curve, col = "blue", lwd = 2,
+     main = paste("ROC Curve\nAUC =", round(auc_value, 3)))
+                         
+library(pROC)
+
+roc_curve <- roc(results_df$Class, results_df$risk_score, levels = c("NM", "M"))
+auc_value <- auc(roc_curve)
+print(auc_value)
+
+plot(roc_curve, col = "blue", lwd = 2,
+     main = paste("ROC Curve\nAUC =", round(auc_value, 3)))
+
+
+# Assuming you have already computed Weighted_Z_scores (e.g., via your weights)
+# For instance:
+# coefficients <- weights
+# Weighted_Z_scores_new <- sweep(Z_scores, 1, coefficients, "*")
+# (Here, Weighted_Z_scores_new is computed per gene, with rows corresponding to genes)
+# We need to transpose so that rows become samples
+
+Weighted_Z_transposed <- t(Weighted_Z_scores_new)
+colnames(Weighted_Z_transposed) <- gene_names
+samples_df_weighted <- as.data.frame(Weighted_Z_transposed)
+samples_df_weighted$SampleID <- rownames(Weighted_Z_transposed)
+samples_df_weighted$Class <- ifelse(grepl("^M", samples_df_weighted$SampleID), "M", "NM")
+samples_df_weighted$Class <- factor(samples_df_weighted$Class, levels = c("NM", "M"))
+
+################################################
+
+# Now you have:
+# - samples_df_raw: Original (raw) data with SampleID and Class.
+# - samples_df_z: Z-score normalized data using your custom Z_scores.
+# - samples_df_weighted: Weighted normalized data.
+
+
+# For modeling purposes, you might want to remove SampleID:
+df_for_model_raw <- samples_df_raw %>% select(-SampleID)
+df_for_model_z <- samples_df_z %>% select(-SampleID)
+df_for_model_weighted <- samples_df_weighted %>% select(-SampleID)
+
+
+# You can now use df_for_model_raw, df_for_model_z, and df_for_model_weighted
+# in your subsequent modeling functions (like optimize_auc).
+
+print("Columns in df_for_model_z:"); print(colnames(df_for_model_z))
+print("Columns in df_for_model_raw:"); print(colnames(df_for_model_raw))
+print("Columns in df_for_model_weighted:"); print(colnames(df_for_model_weighted))
+
+df_for_model_z$Class <- samples_df_z$Class
+df_for_model_raw$Class <- samples_df_raw$Class
+df_for_model_weighted$Class <- samples_df_weighted$Class
+
+print(str(df_for_model_z$Class))
+print(unique(df_for_model_z$Class))
+
+df_for_model_z$Class <- as.factor(df_for_model_z$Class)
+df_for_model_raw$Class <- as.factor(df_for_model_raw$Class)
+df_for_model_weighted$Class <- as.factor(df_for_model_weighted$Class)
+
+if (!("Class" %in% colnames(df_for_model_z))) {
+  df_for_model_z$Class <- samples_df_z$Class
+}
+if (!("Class" %in% colnames(df_for_model_raw))) {
+  df_for_model_raw$Class <- samples_df_raw$Class
+}
+if (!("Class" %in% colnames(df_for_model_weighted))) {
+  df_for_model_weighted$Class <- samples_df_weighted$Class
+}
+
+###################################################################
+#################################################################
+#################################################################
+
+# - samples_df_raw: Original (raw) data with SampleID and Class.
+# - samples_df_z: Z-score normalized data using your custom Z_scores.
+# - samples_df_weighted: Weighted normalized data.
+
+
+# 1. RAWDATA
+
+# Function to compute AUC for selected genes
+compute_auc <- function(selected_genes, samples_df_raw) {
+  cat("\n Testing with genes:", paste(selected_genes, collapse = ", "), "\n")
+  
+  # Subset the data
+  df_subset <- samples_df_raw %>% select(all_of(selected_genes), Class)
+  
+  # Train-test split (70% training, 30% testing)
+  set.seed(123)
+  trainIndex <- createDataPartition(df_subset$Class, p = 0.7, list = FALSE)
+  if (length(trainIndex) == 0) {
+    cat(" No training samples selected! Check dataset.\n")
+    return(NA)
+  }
+  
+  trainData <- df_subset[trainIndex, ]
+  testData  <- df_subset[-trainIndex, ]
+  
+  # Train logistic regression model
+  model <- tryCatch({
+    glm(Class ~ ., data = trainData, family = binomial)
+  }, error = function(e) {
+    cat(" Model training error:", conditionMessage(e), "\n")
+    return(NULL)
+  })
+  
+  if (is.null(model)) return(NA)
+  
+  # Predict probabilities
+  prob <- predict(model, testData, type = "response")
+  
+  # Compute AUC
+  roc_curve <- roc(testData$Class, prob)
+  auc_val <- auc(roc_curve)
+  return(auc_val)
+}
+
+
+###############################################
+# Function to get the best gene combination using LASSO
+get_best_genes <- function(samples_df_raw, num_genes) {
+  y <- as.numeric(samples_df_raw$Class) - 1  # Convert "M" and "NM" to 1 and 0
+  x <- as.matrix(samples_df_raw %>% select(-Class))  # Remove Class column
+  
+  set.seed(123)
+  cv_model <- cv.glmnet(x, y, alpha = 1, family = "binomial")  # LASSO with cross-validation
+  best_lambda <- cv_model$lambda.min
+  lasso_model <- glmnet(x, y, alpha = 1, lambda = best_lambda, family = "binomial")
+  
+  selected_genes <- rownames(coef(lasso_model))[which(coef(lasso_model) != 0)]
+  selected_genes <- setdiff(selected_genes, "(Intercept)")  # Remove intercept
+  
+  if (length(selected_genes) > num_genes) {
+    selected_genes <- selected_genes[1:num_genes]  # Limit to the desired number of genes
+  }
+  
+  return(selected_genes)
+}
+
+
+###############################################
+
+# Function to find the best combination of genes for each number of genes
+find_best_gene_combinations <- function(samples_df_raw, max_genes = 23) {
+  best_auc_results <- data.frame(Num_Genes = integer(), Genes = character(), AUC = numeric())
+  
+  for (num_genes in 5:max_genes) {  # Iterate from 5 to max_genes (adjustable)
+    aucs <- numeric()
+    gene_combinations <- list()
+    
+    # Generate combinations of genes
+    for (i in 1:(length(gene_names) - num_genes + 1)) {
+      genes <- gene_names[i:(i + num_genes - 1)]
+      gene_combinations[[i]] <- genes
+      
+      auc <- compute_auc(genes, samples_df_raw)
+      aucs[i] <- auc
+    }
+    
+    # Find the best combination for the current number of genes
+    best_auc_index <- which.max(aucs)
+    best_auc_results <- rbind(best_auc_results, data.frame(
+      Num_Genes = num_genes,
+      Genes = paste(gene_combinations[[best_auc_index]], collapse = ", "),
+      AUC = aucs[best_auc_index]
+    ))
+  }
+  
+  return(best_auc_results)
+}
+
+
+###############################################
+
+# Run the process and display the best gene combinations for each subset size
+best_combinations <- find_best_gene_combinations(samples_df_raw)
+print(best_combinations)
+
+
+write.csv(best_combinations, "best_combinations_RAW.csv")
+
+################################################
+
+###################################################################
+#################################################################
+#################################################################
+
+# - samples_df_raw: Original (raw) data with SampleID and Class.
+# - samples_df_z: Z-score normalized data using your custom Z_scores.
+# - samples_df_weighted: Weighted normalized data.
+
+summary(samples_df_z)
+
+     COL1A1            SPARC             COL1A2             PFN1         
+ Min.   :-0.6280   Min.   :-0.6509   Min.   :-0.7270   Min.   :-1.55118  
+ 1st Qu.:-0.1752   1st Qu.:-0.2544   1st Qu.:-0.1686   1st Qu.:-0.58901  
+ Median : 0.2532   Median : 0.2602   Median : 0.3454   Median : 0.09308  
+ Mean   : 0.5224   Mean   : 0.5633   Mean   : 0.5606   Mean   : 0.19580  
+ 3rd Qu.: 1.0071   3rd Qu.: 1.2478   3rd Qu.: 1.0825   3rd Qu.: 0.76257  
+ Max.   : 4.3339   Max.   : 3.4600   Max.   : 3.2936   Max.   : 4.77542  
+     LGALS1              MYH9               TPM1               TPM4          
+ Min.   :-0.88705   Min.   :-1.26289   Min.   :-0.50107   Min.   :-1.484692  
+ 1st Qu.:-0.34118   1st Qu.:-0.40240   1st Qu.:-0.18002   1st Qu.:-0.500729  
+ Median : 0.07266   Median :-0.01714   Median : 0.05475   Median : 0.008667  
+ Mean   : 0.36794   Mean   : 0.19653   Mean   : 0.44911   Mean   : 0.219838  
+ 3rd Qu.: 0.66988   3rd Qu.: 0.44802   3rd Qu.: 0.74872   3rd Qu.: 0.720447  
+ Max.   : 3.38330   Max.   : 4.18438   Max.   : 5.07665   Max.   : 4.475413  
+     ACTN1             ANXA5             TIMP1              FN1          
+ Min.   :-1.1981   Min.   :-1.7418   Min.   :-0.5563   Min.   :-0.38097  
+ 1st Qu.:-0.4348   1st Qu.:-0.2381   1st Qu.:-0.2446   1st Qu.:-0.23343  
+ Median : 0.1069   Median : 0.1573   Median : 0.0384   Median :-0.01713  
+ Mean   : 0.3166   Mean   : 0.2988   Mean   : 0.2695   Mean   : 0.36493  
+ 3rd Qu.: 0.8576   3rd Qu.: 0.7242   3rd Qu.: 0.4639   3rd Qu.: 0.55452  
+ Max.   : 4.0980   Max.   : 3.5383   Max.   : 7.0118   Max.   : 4.06946  
+      VASP             CDKN2A             INSIG1             ACTA2         
+ Min.   :-1.1990   Min.   :-0.19631   Min.   :-0.34553   Min.   :-0.56031  
+ 1st Qu.:-0.2525   1st Qu.:-0.13479   1st Qu.:-0.15974   1st Qu.:-0.24200  
+ Median : 0.2466   Median :-0.06352   Median :-0.01127   Median : 0.04871  
+ Mean   : 0.3460   Mean   : 0.25135   Mean   : 0.35401   Mean   : 0.39252  
+ 3rd Qu.: 0.6567   3rd Qu.: 0.21903   3rd Qu.: 0.39705   3rd Qu.: 0.77140  
+ Max.   : 4.6214   Max.   : 6.94390   Max.   : 6.20052   Max.   : 4.44392  
+     FBLIM1              PDLIM7            CAVIN1             HSPA1A         
+ Min.   :-0.609446   Min.   :-0.8769   Min.   :-0.22257   Min.   :-0.215933  
+ 1st Qu.:-0.263565   1st Qu.:-0.2995   1st Qu.:-0.11225   1st Qu.:-0.096838  
+ Median : 0.004006   Median : 0.1405   Median :-0.01961   Median :-0.004101  
+ Mean   : 0.252415   Mean   : 0.4279   Mean   : 0.31290   Mean   : 0.373930  
+ 3rd Qu.: 0.303899   3rd Qu.: 0.8811   3rd Qu.: 0.16814   3rd Qu.: 0.267269  
+ Max.   : 5.560961   Max.   : 4.1446   Max.   : 4.57839   Max.   : 4.505920  
+     LASP1               ITGA5               SNAI2              SNX12        
+ Min.   :-1.375360   Min.   :-1.148679   Min.   :-1.19614   Min.   :-1.9247  
+ 1st Qu.:-0.430532   1st Qu.:-0.305630   1st Qu.:-0.43991   1st Qu.:-0.1691  
+ Median : 0.004105   Median :-0.004203   Median : 0.01191   Median : 0.1955  
+ Mean   : 0.261556   Mean   : 0.321045   Mean   : 0.22365   Mean   : 0.3919  
+ 3rd Qu.: 0.680375   3rd Qu.: 0.696120   3rd Qu.: 0.45513   3rd Qu.: 1.0624  
+ Max.   : 3.776075   Max.   : 3.834319   Max.   : 4.09327   Max.   : 3.9370  
+     SEC24D             PPP1R18            TGFB1I1             CD99         
+ Min.   :-1.312648   Min.   :-1.39204   Min.   :-0.7574   Min.   :-0.93687  
+ 1st Qu.:-0.403549   1st Qu.:-0.28681   1st Qu.:-0.2339   1st Qu.:-0.06105  
+ Median :-0.007929   Median : 0.07068   Median : 0.1327   Median : 0.22504  
+ Mean   : 0.278564   Mean   : 0.27390   Mean   : 0.4559   Mean   : 0.55261  
+ 3rd Qu.: 0.822422   3rd Qu.: 0.74635   3rd Qu.: 0.9298   3rd Qu.: 1.11944  
+ Max.   : 3.375138   Max.   : 3.95801   Max.   : 3.6731   Max.   : 4.43067  
+      RRAS               MDK               RHOC             STARD4        
+ Min.   :-1.23148   Min.   :-0.6572   Min.   :-1.0696   Min.   :-1.14624  
+ 1st Qu.:-0.48322   1st Qu.:-0.2835   1st Qu.:-0.2024   1st Qu.:-0.44086  
+ Median : 0.02906   Median : 0.0960   Median : 0.1254   Median :-0.03363  
+ Mean   : 0.22174   Mean   : 0.2838   Mean   : 0.3783   Mean   : 0.19500  
+ 3rd Qu.: 0.72053   3rd Qu.: 0.5456   3rd Qu.: 0.7287   3rd Qu.: 0.63995  
+ Max.   : 3.79998   Max.   : 6.3126   Max.   : 6.0588   Max.   : 4.64132  
+      IRX2             DDIT3               PRSS23           SampleID        
+ Min.   :-0.7520   Min.   :-0.687255   Min.   :-0.49045   Length:80         
+ 1st Qu.:-0.4423   1st Qu.:-0.203265   1st Qu.:-0.20561   Class :character  
+ Median :-0.1091   Median : 0.006551   Median :-0.04516   Mode  :character  
+ Mean   : 0.2218   Mean   : 0.198405   Mean   : 0.20583                     
+ 3rd Qu.: 0.5587   3rd Qu.: 0.308477   3rd Qu.: 0.16938                     
+ Max.   : 3.9622   Max.   : 7.087795   Max.   : 6.86770                     
+ Class  
+ NM:37  
+ M :43  
+        
+        
+
+# 2. Z-score normalized data
+
+# Function to compute AUC for selected genes
+compute_auc <- function(selected_genes, samples_df_z) {
+  cat("\n Testing with genes:", paste(selected_genes, collapse = ", "), "\n")
+  
+  # Subset the data
+  df_subset <- samples_df_z %>% select(all_of(selected_genes), Class)
+  
+  # Train-test split (70% training, 30% testing)
+  set.seed(123)
+  trainIndex <- createDataPartition(df_subset$Class, p = 0.7, list = FALSE)
+  if (length(trainIndex) == 0) {
+    cat(" No training samples selected! Check dataset.\n")
+    return(NA)
+  }
+  
+  trainData <- df_subset[trainIndex, ]
+  testData  <- df_subset[-trainIndex, ]
+  
+  # Train logistic regression model
+  model <- tryCatch({
+    glm(Class ~ ., data = trainData, family = binomial)
+  }, error = function(e) {
+    cat(" Model training error:", conditionMessage(e), "\n")
+    return(NULL)
+  })
+  
+  if (is.null(model)) return(NA)
+  
+  # Predict probabilities
+  prob <- predict(model, testData, type = "response")
+  
+  # Compute AUC
+  roc_curve <- roc(testData$Class, prob)
+  auc_val <- auc(roc_curve)
+  return(auc_val)
+}
+
+
+###############################################
+# Function to get the best gene combination using LASSO
+get_best_genes <- function(samples_df_z, num_genes) {
+  y <- as.numeric(samples_df_z$Class) - 1  # Convert "M" and "NM" to 1 and 0
+  x <- as.matrix(samples_df_z %>% select(-Class))  # Remove Class column
+  
+  set.seed(123)
+  cv_model <- cv.glmnet(x, y, alpha = 1, family = "binomial")  # LASSO with cross-validation
+  best_lambda <- cv_model$lambda.min
+  lasso_model <- glmnet(x, y, alpha = 1, lambda = best_lambda, family = "binomial")
+  
+  selected_genes <- rownames(coef(lasso_model))[which(coef(lasso_model) != 0)]
+  selected_genes <- setdiff(selected_genes, "(Intercept)")  # Remove intercept
+  
+  if (length(selected_genes) > num_genes) {
+    selected_genes <- selected_genes[1:num_genes]  # Limit to the desired number of genes
+  }
+  
+  return(selected_genes)
+}
+
+
+###############################################
+
+# Function to find the best combination of genes for each number of genes
+find_best_gene_combinations <- function(samples_df_z, max_genes = 35) {
+  best_auc_results <- data.frame(Num_Genes = integer(), Genes = character(), AUC = numeric())
+  
+  for (num_genes in 5:max_genes) {  # Iterate from 5 to max_genes (adjustable)
+    aucs <- numeric()
+    gene_combinations <- list()
+    
+    # Generate combinations of genes
+    for (i in 1:(length(gene_names) - num_genes + 1)) {
+      genes <- gene_names[i:(i + num_genes - 1)]
+      gene_combinations[[i]] <- genes
+      
+      auc <- compute_auc(genes, samples_df_z)
+      aucs[i] <- auc
+    }
+    
+    # Find the best combination for the current number of genes
+    best_auc_index <- which.max(aucs)
+    best_auc_results <- rbind(best_auc_results, data.frame(
+      Num_Genes = num_genes,
+      Genes = paste(gene_combinations[[best_auc_index]], collapse = ", "),
+      AUC = aucs[best_auc_index]
+    ))
+  }
+  
+  return(best_auc_results)
+}
+
+
+###############################################
+
+# Run the process and display the best gene combinations for each subset size
+best_combinations <- find_best_gene_combinations(samples_df_z)
+print(best_combinations)
+
+
+write.csv(best_combinations, "best_combinations_ZScores.csv")
+
+
+###################################################################
+#################################################################
+#################################################################
+
+# - samples_df_raw: Original (raw) data with SampleID and Class.
+# - samples_df_z: Z-score normalized data using your custom Z_scores.
+# - samples_df_weighted: Weighted normalized data.
+
+
+# 3. Weighted normalized data.
+
+# Function to compute AUC for selected genes
+compute_aucW <- function(selected_genes, samples_df_weighted) {
+  cat("\nTesting with genes:", paste(selected_genes, collapse = ", "), "\n")
+  
+  # Subset the data
+  df_subset <- samples_df_weighted %>% select(all_of(selected_genes), Class)
+  
+  # Train-test split (70% training, 30% testing)
+  set.seed(123)
+  trainIndex <- createDataPartition(df_subset$Class, p = 0.7, list = FALSE)
+  if (length(trainIndex) == 0) {
+    cat(" No training samples selected! Check dataset.\n")
+    return(NA)
+  }
+  
+  trainData <- df_subset[trainIndex, ]
+  testData  <- df_subset[-trainIndex, ]
+  
+  # Train logistic regression model
+  model <- tryCatch({
+    glm(Class ~ ., data = trainData, family = binomial)
+  }, error = function(e) {
+    cat(" Model training error:", conditionMessage(e), "\n")
+    return(NULL)
+  })
+  
+  if (is.null(model)) return(NA)
+  
+  # Predict probabilities
+  prob <- predict(model, testData, type = "response")
+  
+  # Compute AUC
+  roc_curve <- roc(testData$Class, prob)
+  auc_val <- auc(roc_curve)
+  return(auc_val)
+}
+
+
+###############################################
+# Function to get the best gene combination using LASSO
+get_best_genes1 <- function(samples_df_weighted, num_genes) {
+  y <- as.numeric(samples_df_weighted$Class) - 1  # Convert "M" and "NM" to 1 and 0
+  x <- as.matrix(samples_df_weighted %>% select(-Class))  # Remove Class column
+  
+  set.seed(123) to make the random sampling reproducible
+  cv_model <- cv.glmnet(x, y, alpha = 1, family = "binomial")  # LASSO with cross-validation
+  best_lambda <- cv_model$lambda.min
+  lasso_model <- glmnet(x, y, alpha = 1, lambda = best_lambda, family = "binomial")
+  
+  selected_genes <- rownames(coef(lasso_model))[which(coef(lasso_model) != 0)]
+  selected_genes <- setdiff(selected_genes, "(Intercept)")  # Remove intercept
+  
+  if (length(selected_genes) > num_genes) {
+    selected_genes <- selected_genes[1:num_genes]  # Limit to the desired number of genes
+  }
+  
+  return(selected_genes)
+}
+
+
+###############################################
+
+# Function to find the best combination of genes for each number of genes
+find_best_gene_combinations1 <- function(samples_df_weighted, max_genes = 35) {
+  best_auc_results <- data.frame(Num_Genes = integer(), Genes = character(), AUC = numeric())
+  
+  for (num_genes in 5:max_genes) {  # Iterate from 5 to max_genes (adjustable)
+    aucs <- numeric()
+    gene_combinations <- list()
+    
+    # Generate combinations of genes
+    for (i in 1:(length(gene_names) - num_genes + 1)) {
+      genes <- gene_names[i:(i + num_genes - 1)]
+      gene_combinations[[i]] <- genes
+      
+      auc <- compute_aucW(genes, samples_df_weighted)
+      aucs[i] <- auc
+    }
+    
+    # Find the best combination for the current number of genes
+    best_auc_index <- which.max(aucs)
+    best_auc_results <- rbind(best_auc_results, data.frame(
+      Num_Genes = num_genes,
+      Genes = paste(gene_combinations[[best_auc_index]], collapse = ", "),
+      AUC = aucs[best_auc_index]
+    ))
+  }
+  
+  return(best_auc_results)
+}
+
+
+###############################################
+
+# Run the process and display the best gene combinations for each subset size
+best_combinations1 <- find_best_gene_combinations1(samples_df_weighted)
+print(best_combinations)
+
+
+write.csv(best_combinations1, "best_combinations_WEIGTHED.csv")
+
+
+
+
+
+################################################
+
+I have this 2 dataframe 
+# 'data.frame':	81 obs. of  3 variables:
+#  $ Sample   : chr  "M1" "M10" "M11" "M12" ...
+#  $ RiskScore: num  953909 1989612 1857581 1909751 1192921 ...
+#  $ Class    : Factor w/ 2 levels "NM","M": 2 2 2 2 2 2 2 2 2 2 ...
+
+head(results_df_z)
+#     Sample RiskScore Class
+# M1      M1  1.065639     M
+# M10    M10 36.706892     M
+# M11    M11 50.786648     M
+# M12    M12 45.690218     M
+# M13    M13  7.108660     M
+# M14    M14 18.767813     M
+
+head(results_df)
+
+#     Sample RiskScore Class
+# M1      M1  953909.2     M
+# M10    M10 1989612.3     M
+# M11    M11 1857580.9     M
+# M12    M12 1909751.3     M
+# M13    M13 1192921.1     M
+# M14    M14 1417739.7     M
+
+
+################################################
+When I do this script, I get the same results, why?/
+# - samples_df_z: Z-score normalized data using your custom Z_scores.
+# - samples_df_weighted: Weighted normalized data.
+
+
+# 2. Z-score normalized data
+
+# Function to compute AUC for selected genes
+compute_auc <- function(selected_genes, samples_df_z) {
+  cat("\n Testing with genes:", paste(selected_genes, collapse = ", "), "\n")
+  
+  # Subset the data
+  df_subset <- samples_df_z %>% select(all_of(selected_genes), Class)
+  
+  # Train-test split (70% training, 30% testing)
+  set.seed(123)
+  trainIndex <- createDataPartition(df_subset$Class, p = 0.7, list = FALSE)
+  if (length(trainIndex) == 0) {
+    cat("No training samples selected! Check dataset.\n")
+    return(NA)
+  }
+  
+  trainData <- df_subset[trainIndex, ]
+  testData  <- df_subset[-trainIndex, ]
+  
+  # Train logistic regression model
+  model <- tryCatch({
+    glm(Class ~ ., data = trainData, family = binomial)
+  }, error = function(e) {
+    cat("Model training error:", conditionMessage(e), "\n")
+    return(NULL)
+  })
+  
+  if (is.null(model)) return(NA)
+  
+  # Predict probabilities
+  prob <- predict(model, testData, type = "response")
+  
+  # Compute AUC
+  roc_curve <- roc(testData$Class, prob)
+  auc_val <- auc(roc_curve)
+  return(auc_val)
+}
+
+
+###############################################
+# Function to get the best gene combination using LASSO
+get_best_genes <- function(samples_df_z, num_genes) {
+  y <- as.numeric(samples_df_z$Class) - 1  # Convert "M" and "NM" to 1 and 0
+  x <- as.matrix(samples_df_z %>% select(-Class))  # Remove Class column
+  
+  set.seed(123)
+  cv_model <- cv.glmnet(x, y, alpha = 1, family = "binomial")  # LASSO with cross-validation
+  best_lambda <- cv_model$lambda.min
+  lasso_model <- glmnet(x, y, alpha = 1, lambda = best_lambda, family = "binomial")
+  
+  selected_genes <- rownames(coef(lasso_model))[which(coef(lasso_model) != 0)]
+  selected_genes <- setdiff(selected_genes, "(Intercept)")  # Remove intercept
+  
+  if (length(selected_genes) > num_genes) {
+    selected_genes <- selected_genes[1:num_genes]  # Limit to the desired number of genes
+  }
+  
+  return(selected_genes)
+}
+
+
+###############################################
+
+# Function to find the best combination of genes for each number of genes
+find_best_gene_combinations <- function(samples_df_z, max_genes = 35) {
+  best_auc_results <- data.frame(Num_Genes = integer(), Genes = character(), AUC = numeric())
+  
+  for (num_genes in 5:max_genes) {  # Iterate from 5 to max_genes (adjustable)
+    aucs <- numeric()
+    gene_combinations <- list()
+    
+    # Generate combinations of genes
+    for (i in 1:(length(gene_names) - num_genes + 1)) {
+      genes <- gene_names[i:(i + num_genes - 1)]
+      gene_combinations[[i]] <- genes
+      
+      auc <- compute_auc(genes, samples_df_z)
+      aucs[i] <- auc
+    }
+    
+    # Find the best combination for the current number of genes
+    best_auc_index <- which.max(aucs)
+    best_auc_results <- rbind(best_auc_results, data.frame(
+      Num_Genes = num_genes,
+      Genes = paste(gene_combinations[[best_auc_index]], collapse = ", "),
+      AUC = aucs[best_auc_index]
+    ))
+  }
+  
+  return(best_auc_results)
+}
+
+
+###############################################
+
+# Run the process and display the best gene combinations for each subset size
+best_combinations <- find_best_gene_combinations(samples_df_z)
+print(best_combinations)
+
+
+write.csv(best_combinations, "best_combinations_ZScores.csv")
+
+
+###################################################################
+#################################################################
+#################################################################
+
+# - samples_df_raw: Original (raw) data with SampleID and Class.
+# - samples_df_z: Z-score normalized data using your custom Z_scores.
+# - samples_df_weighted: Weighted normalized data.
+ summary(samples_df_weighted)       
+        
+        
+     COL1A1            SPARC             COL1A2             PFN1        
+ Min.   :-1.7336   Min.   :-1.6814   Min.   :-1.8535   Min.   :-2.0145  
+ 1st Qu.:-0.4835   1st Qu.:-0.6571   1st Qu.:-0.4298   1st Qu.:-0.7649  
+ Median : 0.6989   Median : 0.6722   Median : 0.8806   Median : 0.1209  
+ Mean   : 1.4419   Mean   : 1.4549   Mean   : 1.4292   Mean   : 0.2543  
+ 3rd Qu.: 2.7798   3rd Qu.: 3.2230   3rd Qu.: 2.7596   3rd Qu.: 0.9903  
+ Max.   :11.9626   Max.   : 8.9373   Max.   : 8.3967   Max.   : 6.2018  
+     LGALS1             MYH9               TPM1              TPM4         
+ Min.   :-1.5807   Min.   :-1.78182   Min.   :-1.3263   Min.   :-2.04557  
+ 1st Qu.:-0.6080   1st Qu.:-0.56774   1st Qu.:-0.4765   1st Qu.:-0.68989  
+ Median : 0.1295   Median :-0.02419   Median : 0.1449   Median : 0.01194  
+ Mean   : 0.6557   Mean   : 0.27728   Mean   : 1.1888   Mean   : 0.30289  
+ 3rd Qu.: 1.1937   3rd Qu.: 0.63211   3rd Qu.: 1.9818   3rd Qu.: 0.99261  
+ Max.   : 6.0290   Max.   : 5.90375   Max.   :13.4376   Max.   : 6.16612  
+     ACTN1             ANXA5             TIMP1               FN1          
+ Min.   :-1.8900   Min.   :-2.6002   Min.   :-1.20707   Min.   :-1.19791  
+ 1st Qu.:-0.6859   1st Qu.:-0.3554   1st Qu.:-0.53077   1st Qu.:-0.73398  
+ Median : 0.1687   Median : 0.2348   Median : 0.08332   Median :-0.05388  
+ Mean   : 0.4995   Mean   : 0.4461   Mean   : 0.58483   Mean   : 1.14745  
+ 3rd Qu.: 1.3528   3rd Qu.: 1.0811   3rd Qu.: 1.00666   3rd Qu.: 1.74360  
+ Max.   : 6.4645   Max.   : 5.2819   Max.   :15.21394   Max.   :12.79573  
+      VASP             CDKN2A            INSIG1             ACTA2        
+ Min.   :-1.7631   Min.   :-0.7537   Min.   :-0.83949   Min.   :-1.2370  
+ 1st Qu.:-0.3714   1st Qu.:-0.5175   1st Qu.:-0.38811   1st Qu.:-0.5343  
+ Median : 0.3626   Median :-0.2438   Median :-0.02739   Median : 0.1075  
+ Mean   : 0.5088   Mean   : 0.9650   Mean   : 0.86010   Mean   : 0.8666  
+ 3rd Qu.: 0.9656   3rd Qu.: 0.8409   3rd Qu.: 0.96466   3rd Qu.: 1.7031  
+ Max.   : 6.7955   Max.   :26.6588   Max.   :15.06470   Max.   : 9.8111  
+     FBLIM1              PDLIM7            CAVIN1             HSPA1A        
+ Min.   :-1.132776   Min.   :-1.5642   Min.   :-0.77467   Min.   :-0.96642  
+ 1st Qu.:-0.489889   1st Qu.:-0.5344   1st Qu.:-0.39071   1st Qu.:-0.43340  
+ Median : 0.007447   Median : 0.2507   Median :-0.06825   Median :-0.01835  
+ Mean   : 0.469163   Mean   : 0.7634   Mean   : 1.08908   Mean   : 1.67354  
+ 3rd Qu.: 0.564856   3rd Qu.: 1.5717   3rd Qu.: 0.58521   3rd Qu.: 1.19618  
+ Max.   :10.336156   Max.   : 7.3934   Max.   :15.93534   Max.   :20.16650  
+     LASP1               ITGA5               SNAI2              SNX12        
+ Min.   :-1.897958   Min.   :-1.965954   Min.   :-1.78601   Min.   :-2.7830  
+ 1st Qu.:-0.594122   1st Qu.:-0.523084   1st Qu.:-0.65685   1st Qu.:-0.2445  
+ Median : 0.005665   Median :-0.007193   Median : 0.01778   Median : 0.2827  
+ Mean   : 0.360940   Mean   : 0.549466   Mean   : 0.33394   Mean   : 0.5667  
+ 3rd Qu.: 0.938899   3rd Qu.: 1.191404   3rd Qu.: 0.67957   3rd Qu.: 1.5361  
+ Max.   : 5.210876   Max.   : 6.562407   Max.   : 6.11185   Max.   : 5.6925  
+     SEC24D            PPP1R18            TGFB1I1             CD99        
+ Min.   :-1.87606   Min.   :-1.96028   Min.   :-1.4384   Min.   :-1.7604  
+ 1st Qu.:-0.57676   1st Qu.:-0.40389   1st Qu.:-0.4442   1st Qu.:-0.1147  
+ Median :-0.01133   Median : 0.09953   Median : 0.2521   Median : 0.4229  
+ Mean   : 0.39813   Mean   : 0.38571   Mean   : 0.8658   Mean   : 1.0384  
+ 3rd Qu.: 1.17542   3rd Qu.: 1.05101   3rd Qu.: 1.7657   3rd Qu.: 2.1035  
+ Max.   : 4.82382   Max.   : 5.57370   Max.   : 6.9753   Max.   : 8.3255  
+      RRAS               MDK               RHOC             STARD4        
+ Min.   :-1.72095   Min.   :-1.3102   Min.   :-1.7080   Min.   :-1.69920  
+ 1st Qu.:-0.67528   1st Qu.:-0.5652   1st Qu.:-0.3231   1st Qu.:-0.65354  
+ Median : 0.04062   Median : 0.1914   Median : 0.2002   Median :-0.04986  
+ Mean   : 0.30988   Mean   : 0.5657   Mean   : 0.6041   Mean   : 0.28907  
+ 3rd Qu.: 1.00692   3rd Qu.: 1.0878   3rd Qu.: 1.1636   3rd Qu.: 0.94867  
+ Max.   : 5.31033   Max.   :12.5850   Max.   : 9.6747   Max.   : 6.88034  
+      IRX2             DDIT3              PRSS23           SampleID        
+ Min.   :-1.3157   Min.   :-1.14768   Min.   :-0.99124   Length:80         
+ 1st Qu.:-0.7739   1st Qu.:-0.33944   1st Qu.:-0.41556   Class :character  
+ Median :-0.1909   Median : 0.01094   Median :-0.09128   Mode  :character  
+ Mean   : 0.3881   Mean   : 0.33133   Mean   : 0.41601                     
+ 3rd Qu.: 0.9776   3rd Qu.: 0.51514   3rd Qu.: 0.34233                     
+ Max.   : 6.9328   Max.   :11.83628   Max.   :13.88032                     
+ Class  
+ NM:37  
+ M :43  
+
+
+
+# 3. Weighted normalized data.
+
+# Function to compute AUC for selected genes
+compute_aucW <- function(selected_genes, samples_df_weighted) {
+  cat("\nTesting with genes:", paste(selected_genes, collapse = ", "), "\n")
+  
+  # Subset the data
+  df_subset <- samples_df_weighted %>% select(all_of(selected_genes), Class)
+  
+  # Train-test split (70% training, 30% testing)
+  set.seed(123)
+  trainIndex <- createDataPartition(df_subset$Class, p = 0.7, list = FALSE)
+  if (length(trainIndex) == 0) {
+    cat("No training samples selected! Check dataset.\n")
+    return(NA)
+  }
+  
+  trainData <- df_subset[trainIndex, ]
+  testData  <- df_subset[-trainIndex, ]
+  
+  # Train logistic regression model
+  model <- tryCatch({
+    glm(Class ~ ., data = trainData, family = binomial)
+  }, error = function(e) {
+    cat("Model training error:", conditionMessage(e), "\n")
+    return(NULL)
+  })
+  
+  if (is.null(model)) return(NA)
+  
+  # Predict probabilities
+  prob <- predict(model, testData, type = "response")
+  
+  # Compute AUC
+  roc_curve <- roc(testData$Class, prob)
+  auc_val <- auc(roc_curve)
+  return(auc_val)
+}
+
+
+###############################################
+# Function to get the best gene combination using LASSO
+get_best_genes1 <- function(samples_df_weighted, num_genes) {
+  y <- as.numeric(samples_df_weighted$Class) - 1  # Convert "M" and "NM" to 1 and 0
+  x <- as.matrix(samples_df_weighted %>% select(-Class))  # Remove Class column
+  
+  set.seed(123)
+  cv_model <- cv.glmnet(x, y, alpha = 1, family = "binomial")  # LASSO with cross-validation
+  best_lambda <- cv_model$lambda.min
+  lasso_model <- glmnet(x, y, alpha = 1, lambda = best_lambda, family = "binomial")
+  
+  selected_genes <- rownames(coef(lasso_model))[which(coef(lasso_model) != 0)]
+  selected_genes <- setdiff(selected_genes, "(Intercept)")  # Remove intercept
+  
+  if (length(selected_genes) > num_genes) {
+    selected_genes <- selected_genes[1:num_genes]  # Limit to the desired number of genes
+  }
+  
+  return(selected_genes)
+}
+
+
+###############################################
+
+# Function to find the best combination of genes for each number of genes
+find_best_gene_combinations1 <- function(samples_df_weighted, max_genes = 35) {
+  best_auc_results <- data.frame(Num_Genes = integer(), Genes = character(), AUC = numeric())
+  
+  for (num_genes in 5:max_genes) {  # Iterate from 5 to max_genes (adjustable)
+    aucs <- numeric()
+    gene_combinations <- list()
+    
+    # Generate combinations of genes
+    for (i in 1:(length(gene_names) - num_genes + 1)) {
+      genes <- gene_names[i:(i + num_genes - 1)]
+      gene_combinations[[i]] <- genes
+      
+      auc <- compute_aucW(genes, samples_df_weighted)
+      aucs[i] <- auc
+    }
+    
+    # Find the best combination for the current number of genes
+    best_auc_index <- which.max(aucs)
+    best_auc_results <- rbind(best_auc_results, data.frame(
+      Num_Genes = num_genes,
+      Genes = paste(gene_combinations[[best_auc_index]], collapse = ", "),
+      AUC = aucs[best_auc_index]
+    ))
+  }
+  
+  return(best_auc_results)
+}
+
+
+###############################################
+
+# Run the process and display the best gene combinations for each subset size
+best_combinations1 <- find_best_gene_combinations1(samples_df_weighted)
+print(best_combinations)
+
+
+write.csv(best_combinations1, "best_combinations_WEIGTHED.csv")
+
+
+
+results (the same values and genes in both calculations)
+
+Num_Genes	Genes	AUC
+5	SEC24D, PPP1R18, TGFB1I1, CD99, RRAS	0.909090909090909
+6	SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS	0.893939393939394
+7	SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.893939393939394
+8	ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS	0.893939393939394
+9	ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.893939393939394
+10	LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.878787878787879
+11	ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4	0.878787878787879
+12	ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1	0.886363636363636
+13	INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1	0.886363636363636
+14	INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99	0.878787878787879
+15	INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS	0.871212121212121
+16	INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.863636363636364
+17	CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.871212121212121
+18	VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.871212121212121
+19	VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC	0.863636363636364
+20	ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99	0.848484848484848
+21	ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.886363636363636
+22	ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK	0.886363636363636
+23	ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC	0.886363636363636
+24	TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC	0.871212121212121
+25	TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4	0.863636363636364
+26	TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, DDIT3	0.856060606060606
+27	TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2	0.837121212121212
+28	TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2, DDIT3, PRSS23	0.840909090909091
+29	TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2, DDIT3, PRSS23	0.840909090909091
+30	PFN1, LGALS1, MYH9, TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2	0.787878787878788
+31	PFN1, LGALS1, MYH9, TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2, DDIT3	0.814393939393939
+32	COL1A2, PFN1, LGALS1, MYH9, TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2, DDIT3	0.742424242424242
+33	COL1A2, PFN1, LGALS1, MYH9, TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2, DDIT3, PRSS23	0.731060606060606
+34	SPARC, COL1A2, PFN1, LGALS1, MYH9, TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2, DDIT3, PRSS23	0.787878787878788
+35	COL1A1, SPARC, COL1A2, PFN1, LGALS1, MYH9, TPM1, TPM4, ACTN1, ANXA5, TIMP1, FN1, VASP, CDKN2A, INSIG1, ACTA2, FBLIM1, PDLIM7, CAVIN1, HSPA1A, LASP1, ITGA5, SNAI2, SNX12, SEC24D, PPP1R18, TGFB1I1, CD99, RRAS, MDK, RHOC, STARD4, IRX2, DDIT3, PRSS23	0.681818181818182
+
+
+
+samples_df_z_numeric <- samples_df_z[, !(colnames(samples_df_z) %in% c("SampleID", "Class"))]
+samples_df_weighted_numeric <- samples_df_weighted[, !(colnames(samples_df_weighted) %in% c("SampleID", "Class"))]
+
+cor(as.vector(as.matrix(samples_df_z_numeric)), 
+    as.vector(as.matrix(samples_df_weighted_numeric)))
+# [1] 0.9328577
+
+# The correlation between samples_df_z_numeric and samples_df_weighted_numeric is approximately 0.933, which indicates a strong positive correlation between the two datasets. 
+# This suggests that the # variables in both data frames are highly related.
+
+################################################################################
+hist(samples_df_z$RiskScore)
+hist(samples_df_weighted$risk_score)
+
+################################################################################
+# Load necessary libraries
+library(doParallel)
+library(foreach)
+library(caret)
+library(pROC)
+library(dplyr)
+library(gtools)  # To generate all combinations of genes
+
+# Define the compute_auc function
+compute_auc <- function(selected_genes, samples_df) {
+  cat("\nTesting with genes:", paste(selected_genes, collapse = ", "), "\n")
+  
+  # Subset the data
+  df_subset <- samples_df %>% select(all_of(selected_genes), Class, SampleID)
+  
+  # Train-test split (70% training, 30% testing)
+  set.seed(123)
+  trainIndex <- createDataPartition(df_subset$Class, p = 0.7, list = FALSE)
+  
+  if (length(trainIndex) == 0) {
+    cat("No training samples selected! Check dataset.\n")
+    return(NA)
+  }
+  
+  trainData <- df_subset[trainIndex, ]
+  testData  <- df_subset[-trainIndex, ]
+  
+  # Ensure that factor levels of categorical variables (SampleID) in testData match those in trainData
+  levels(testData$SampleID) <- levels(trainData$SampleID)
+  
+  # Convert SampleID to factor if it isn't already
+  testData$SampleID <- factor(testData$SampleID, levels = levels(trainData$SampleID))
+  
+  # Check if both classes are present in the test data
+  if (sum(testData$Class == "M") == 0 || sum(testData$Class == "NM") == 0) {
+    cat("Test data is missing one or both classes (M or NM). Skipping this combination.\n")
+    return(NA)
+  }
+  
+  # Train logistic regression model
+  model <- tryCatch({
+    glm(Class ~ ., data = trainData, family = binomial)
+  }, error = function(e) {
+    cat("Model training error:", conditionMessage(e), "\n")
+    return(NULL)
+  })
+  
+  if (is.null(model)) return(NA)
+  
+  # Predict probabilities
+  prob <- predict(model, testData, type = "response")
+  
+  # Compute AUC
+  roc_curve <- tryCatch({
+    roc(testData$Class, prob)
+  }, error = function(e) {
+    cat("ROC calculation error:", conditionMessage(e), "\n")
+    return(NULL)
+  })
+  
+  if (is.null(roc_curve)) return(NA)
+  
+  auc_val <- auc(roc_curve)
+  return(auc_val)
+}
+
+# Generate all combinations of genes from the gene list
+all_genes <- colnames(samples_df_z)[!colnames(samples_df_z) %in% c("Class", "SampleID")]
+gene_combinations <- list()
+
+# For each combination size (2, 3, 4, ..., number of genes)
+for (size in 2:min(5, length(all_genes))) {  # Adjust the max size here (5 is just an example)
+  gene_combinations <- append(gene_combinations, combinations(length(all_genes), size, all_genes))
+}
+
+# Function to find best gene combinations (parallelized)
+find_best_gene_combinations_no_lasso <- function(samples_df) {
+  # Initialize an empty list to store AUC values
+  auc_values <- list()
+  
+  # Use foreach to process gene combinations in parallel
+  auc_values <- foreach(gene_set = gene_combinations, .combine = 'c', .packages = c('caret', 'pROC', 'dplyr')) %dopar% {
+    compute_auc(gene_set, samples_df)
+  }
+  
+  # Return the results (AUC values for each combination)
+  return(auc_values)
+}
+
+# Register 32 cores for parallel processing
+num_cores <- 32
+cl <- makeCluster(num_cores)
+registerDoParallel(cl)
+
+# Run the process and get the best combinations for Z-score normalized data
+best_combinations_no_lasso <- find_best_gene_combinations_no_lasso(samples_df_z)  # samples_df_z is your Z-score data
+print(best_combinations_no_lasso)
+
+# Stop the cluster after computation
+stopCluster(cl)
+
+# Optionally, save to CSV
+write.csv(best_combinations_no_lasso, "best_combinations_no_lasso_Zscores.csv")
+
+best_combinations_no_lasso <- find_best_gene_combinations_no_lasso(samples_df_weigthed)  # For Z-score normalized data
+print(best_combinations_no_lasso)
+
+# Optionally save to CSV
+write.csv(best_combinations_no_lasso, "best_combinations_no_lasso_Weigthed.csv")
+
+###############################################################################################
+
