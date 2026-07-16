@@ -1,0 +1,2983 @@
+######################################################################################################
+# ===============================
+# R SCRIPT: Bootstrap AUC Analysis + Gene Plots
+# ===============================
+
+# ---- 1. LIBRERÍAS ----
+library(tidyverse)
+library(ggplot2)
+library(svglite)
+
+# ---- 2. TABLA DE RESULTADOS ----
+tabla_modelos <- tibble(
+  Modelo = c("Elastic Net", 
+             "EN (.632)", 
+             "EN (.632 Stratified)", 
+             "EN (.632 Sim 15% M)", 
+             "Lasso 15", 
+             "Lasso 10"),
+  AUC = c(0.925, 0.888, 0.896, 0.879, 0.911, 0.903),
+  AUPRC = c(0.936, 0.903, 0.915, 0.892, 0.918, 0.910)
+)
+
+# ---- 3. AUC PLOT ----
+svg("FigSup1_AUC_Comparison.svg", width = 8, height = 5)
+ggplot(tabla_modelos, aes(x = reorder(Modelo, -AUC), y = AUC)) +
+  geom_bar(stat = "identity", fill = "#3C8DFF") +
+  theme_minimal(base_size = 14) +
+  labs(title = "Comparación de AUC entre Modelos", x = NULL, y = "AUC") +
+  ylim(0.85, 1) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+dev.off()
+
+# ---- 4. AUPRC PLOT ----
+svg("FigSup2_AUPRC_Comparison.svg", width = 8, height = 5)
+ggplot(tabla_modelos, aes(x = reorder(Modelo, -AUPRC), y = AUPRC)) +
+  geom_bar(stat = "identity", fill = "#FF922B") +
+  theme_minimal(base_size = 14) +
+  labs(title = "Comparación de AUPRC entre Modelos", x = NULL, y = "AUPRC") +
+  ylim(0.85, 1) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+dev.off()
+
+# ---- [Continuar aquí con otros bloques: barplots de genes, violin plots, heatmaps...] ----
+
+##################################################################################################
+
+# ===============================
+# 1. CARGA Y PREPARACIÓN DE DATOS
+# ===============================
+
+# Cargar librerías necesarias
+library(tidyverse)
+library(readxl)
+
+# 1.1 Leer archivo
+datos <- read_xlsx("tus_datos_ncounterHNSCC_2025.xlsx")
+
+# 1.2 Mostrar primeras filas para verificar
+head(datos)
+
+# 1.3 Convertir columna 'Grupo' en factor
+datos$Grupo <- as.factor(datos$Grupo)
+
+# 1.4 Crear matriz de expresión X (solo genes)
+X_final <- datos %>%
+  select(-Patient, -Grupo) %>%                      # Excluye identificadores
+  mutate(across(everything(), ~ as.numeric(trimws(.)))) %>%  # Convierte a numérico
+  as.matrix()
+
+# 1.5 Crear vector de clases (metastasis = 1, no metastasis = 0)
+y_final <- ifelse(datos$Grupo == "M", 1, 0)
+
+# 1.6 Imputar valores NA con la media de cada gen
+for (i in 1:ncol(X_final)) {
+  X_final[is.na(X_final[, i]), i] <- mean(X_final[, i], na.rm = TRUE)
+}
+
+# 1.7 Verificar que ya no hay NAs
+cat("Número de NAs ahora:", sum(is.na(X_final)), "\n")
+cat("Dimensiones de X_final:", dim(X_final), "\n")
+cat("Primeras columnas:\n")
+print(head(X_final[, 1:5]))
+
+# Número de NAs ahora: 0 
+# Dimensiones de X_final: 81 100 
+# Primeras columnas:
+#       ACAT2    ACLY    ACTA2    ACTN1    ACTR3
+# [1,] 501.67 1833.63  5750.15 11222.48  5829.53
+# [2,]  87.53  932.72  4264.26 10298.23  5000.04
+# [3,] 663.81 2812.04 13341.91 10240.89 12252.48
+# [4,] 416.94  948.63  2908.19 15445.74  4729.91
+# [5,] 741.60 4349.76 12078.20  6574.55 17789.28
+# [6,] 164.86 1084.75  4078.52  8074.62  2950.91
+
+
+# ===============================
+# PARTE 2. ENTRENAMIENTO DEL MODELO ELASTIC NET COMPLETO
+# ===============================
+
+# Asegurarse de tener glmnet y pROC
+library(glmnet)
+library(pROC)
+
+# 1. Buscar el mejor alpha
+alpha_grid <- seq(0.1, 1, by = 0.1)
+best_auc <- 0
+best_alpha <- 0.5  # valor por defecto si no mejora
+
+for (a in alpha_grid) {
+  cv_model_alpha <- cv.glmnet(X_final, y_final, family = "binomial", alpha = a, nfolds = 5)
+  auc_alpha <- max(cv_model_alpha$cvm)
+  if (auc_alpha > best_auc) {
+    best_auc <- auc_alpha
+    best_alpha <- a
+  }
+}
+
+cat("✓ Mejor alpha encontrado:", best_alpha, "con AUC promedio de validación:", round(best_auc, 3), "\n")
+
+# ===============================
+# OPCIÓN A: Entrenamiento con lambda.1se (menos genes, más regularizado)
+lambda.1se: más conservador, menos genes, menor riesgo de overfitting.
+# ===============================
+cv_model_1se <- cv.glmnet(X_final, y_final, family = "binomial", alpha = best_alpha, nfolds = 5)
+modelo_1se <- glmnet(X_final, y_final, family = "binomial", alpha = best_alpha, lambda = cv_model_1se$lambda.1se)
+
+
+# ===============================
+# OPCIÓN B: Entrenamiento con lambda.min (más genes, mejor ajuste)
+lambda.min: mejor ajuste, más genes seleccionados (ideal si buscas interpretación biológica).
+# ===============================
+modelo_min <- glmnet(X_final, y_final, family = "binomial", alpha = best_alpha, lambda = cv_model_1se$lambda.min)
+
+# Comparar número de genes seleccionados
+n_genes_1se <- sum(coef(modelo_1se)[-1, 1] != 0)
+n_genes_min <- sum(coef(modelo_min)[-1, 1] != 0)
+
+cat("\nModelo con lambda.1se: ", n_genes_1se, "genes seleccionados\n")
+cat("Modelo con lambda.min: ", n_genes_min, "genes seleccionados\n")
+
+# Elegimos modelo con lambda.min si queremos más genes (mejor interpretación)
+modelo_final <- modelo_min
+
+# 3. Extraer genes y coeficientes
+coef_final <- coef(modelo_final)
+genes_finales <- rownames(coef_final)[coef_final[,1] != 0][-1]  # sin intercepto
+coeficientes <- as.numeric(coef_final[genes_finales, 1])
+
+# 4. Calcular Risk Score
+X_sub_final <- X_final[, genes_finales]
+RiskScore <- as.vector(X_sub_final %*% coeficientes)
+
+# 5. Calcular AUC y umbral óptimo
+roc_total <- roc(y_final, RiskScore)
+auc_total <- auc(roc_total)
+cat("AUC del modelo final:", round(auc_total, 3), "\n")
+
+youden_coords <- coords(roc_total, "best", ret = c("threshold", "sensitivity", "specificity"), best.method = "youden")
+youden_threshold <- as.numeric(youden_coords["threshold"])
+cat("Threshold óptimo (Youden Index):", round(youden_threshold, 3), "\n")
+
+# 6. Predicciones
+predicciones <- ifelse(RiskScore >= youden_threshold, "M", "NM")
+
+# 7. Matriz de confusión
+cat("\nMatriz de confusión:\n")
+print(table(Real = datos$Grupo, Predicho = predicciones))
+
+# 8. Guardar información del modelo
+modelo_info_elastic <- list(
+  modelo = modelo_final,
+  genes = genes_finales,
+  coeficientes = coeficientes,
+  threshold = youden_threshold,
+  auc = auc_total,
+  score = RiskScore
+)
+
+# 9. Extraer y graficar top 10 genes más upregulados
+coef_all <- coef_final[genes_finales, 1]
+df_genes <- data.frame(Gene = genes_finales, Coef = as.numeric(coef_all))
+df_top10 <- df_genes %>%
+  filter(Coef > 0) %>%
+  arrange(desc(Coef)) %>%
+  slice(1:10)
+
+cat("\nTop 10 genes más importantes (coef positivos):\n")
+print(df_top10)
+
+# 10. Barplot en SVG
+library(ggplot2)
+svg("Barplot_Top10_Genes_ElasticNet.svg", width = 7, height = 5)
+ggplot(df_top10, aes(x = reorder(Gene, Coef), y = Coef)) +
+  geom_bar(stat = "identity", fill = "#E69F00") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top10 Genes - Elastic Net Model", x = "Gene", y = "Coefficient") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+# Guardar objeto final si deseas persistir
+save(modelo_info_elastic, file = "modelo_info_elastic.RData")
+
+
+# Modelo con lambda.1se:  10 genes seleccionados
+# Modelo con lambda.min:  22 genes seleccionados
+#  Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+#  AUC del modelo final: 0.962 
+# Threshold óptimo (Youden Index): 3.336 
+
+# Matriz de confusión:
+#     Predicho
+# Real  M NM
+#    M  40  3
+#   NM  3 35
+
+# Top 10 genes más importantes (coef positivos):
+#       Gene         Coef
+# 1     CD99 8.262547e-04
+# 2   STARD4 7.849063e-04
+# 3     RHOC 6.502187e-04
+# 4    SNX12 3.540766e-04
+# 5     VASP 2.305091e-04
+# 6    LPIN1 3.208900e-05
+# 7    DDIT3 2.841826e-05
+# 8   OCIAD2 2.834926e-05
+# 9  TGFB1I1 2.310263e-05
+# 10 PPP1R18 2.165044e-05
+
+
+#  modelo_info_elastic
+# $modelo
+
+# Call:  glmnet(x = X_final, y = y_final, family = "binomial", alpha = best_alpha,      lambda = cv_model_1se$lambda.min) 
+
+#   Df  %Dev  Lambda
+# 1 22 53.64 0.05342
+
+# $genes
+#  [1] "ALDH1A3" "ALOX15B" "AQP3"    "CD99"    "COL1A2"  "DDIT3"   "FDPS"   
+#  [8] "HSPA1A"  "INSIG1"  "LPIN1"   "MBOAT2"  "OCIAD2"  "PPP1R18" "RHOC"   
+# [15] "RNF11"   "SNX12"   "SPARC"   "STARD4"  "TGFB1I1" "TIMP1"   "TUBB2A" 
+# [22] "VASP"   
+
+# $coeficientes
+#  [1] -2.719921e-06 -3.549866e-04 -1.637675e-06  8.262547e-04  4.494283e-06
+#  [6]  2.841826e-05  1.748228e-07  7.244430e-06  1.909393e-05  3.208900e-05
+# [11] -2.052351e-04  2.834926e-05  2.165044e-05  6.502187e-04 -1.480343e-04
+# [16]  3.540766e-04  5.708161e-06  7.849063e-04  2.310263e-05  1.174928e-06
+# [21] -1.088056e-04  2.305091e-04
+
+# $threshold
+# [1] 3.336261
+
+# $auc
+# Area under the curve: 0.9621
+
+# $score
+#  [1]  3.4832794  1.9949846  3.3092530  0.9953013  4.8981358  1.8648675
+#  [7]  1.9918147  1.8157850  1.8609892  0.8742293  7.1095105  4.8680987
+# [13]  6.7685354  5.9484538  5.1462200  5.7619677  4.1913765  5.7202803
+# [19]  5.8291370  5.1730546  3.9945714  2.6596854  3.0378071  1.4895698
+# [25]  2.8952305  5.8061200  3.6285610  4.3504119  5.8659367  4.8964199
+# [31]  4.4448303  2.5921205  4.6221569  4.2390130  5.9062670  4.5808600
+# [37]  5.8461897  5.5281988  6.5079426  3.8739652  2.6369606  4.5948851
+# [43]  3.9444949  3.2787208  1.8629258  4.7192622  0.5887973  8.0957997
+# [49]  3.7594181  1.8894037  1.1278006  3.2590653 -2.0841882  5.3303819
+#  [55]  3.0024289  4.7181372  0.2907982  2.8201069  2.7884211  4.9960453
+# [61]  4.0521486  1.8609949  1.9538602  1.6283325  0.1562301  3.4624486
+# [67]  4.1061000  3.8170922  1.8621751  2.7375228  1.8812664  2.8090524
+# [73]  4.5520292  0.9985441  3.1980983  2.7077313  4.7105862  3.3632696
+# [79]  4.5287527  2.2177096  2.0930073
+
+
+# Elegimos modelo con lambda.min si queremos menos genes
+modelo_final2 <- modelo_1se
+
+# 3. Extraer genes y coeficientes
+coef_final <- coef(modelo_final)
+genes_finales <- rownames(coef_final)[coef_final[,1] != 0][-1]  # sin intercepto
+coeficientes <- as.numeric(coef_final[genes_finales, 1])
+
+# 4. Calcular Risk Score
+X_sub_final <- X_final[, genes_finales]
+RiskScore <- as.vector(X_sub_final %*% coeficientes)
+
+# 5. Calcular AUC y umbral óptimo
+roc_total <- roc(y_final, RiskScore)
+auc_total <- auc(roc_total)
+cat("AUC del modelo final:", round(auc_total, 3), "\n")
+
+youden_coords <- coords(roc_total, "best", ret = c("threshold", "sensitivity", "specificity"), best.method = "youden")
+youden_threshold <- as.numeric(youden_coords["threshold"])
+cat("Threshold óptimo (Youden Index):", round(youden_threshold, 3), "\n")
+
+# 6. Predicciones
+predicciones <- ifelse(RiskScore >= youden_threshold, "M", "NM")
+
+# 7. Matriz de confusión
+cat("\nMatriz de confusión:\n")
+print(table(Real = datos$Grupo, Predicho = predicciones))
+
+# 8. Guardar información del modelo
+modelo_info_elastic_modelo_1se <- list(
+  modelo = modelo_final2,
+  genes = genes_finales,
+  coeficientes = coeficientes,
+  threshold = youden_threshold,
+  auc = auc_total,
+  score = RiskScore
+)
+
+# 9. Extraer y graficar top 10 genes más upregulados
+coef_all <- coef_final[genes_finales, 1]
+df_genes <- data.frame(Gene = genes_finales, Coef = as.numeric(coef_all))
+df_top10 <- df_genes %>%
+  filter(Coef > 0) %>%
+  arrange(desc(Coef)) %>%
+  slice(1:10)
+
+cat("\nTop 10 genes más importantes (coef positivos):\n")
+print(df_top10)
+
+# 10. Barplot en SVG
+library(ggplot2)
+svg("Barplot_Top10_Genes_ElasticNet_modelo_1se.svg", width = 7, height = 5)
+ggplot(df_top10, aes(x = reorder(Gene, Coef), y = Coef)) +
+  geom_bar(stat = "identity", fill = "#E69F00") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top10 Genes - Elastic Net Model lambda1se", x = "Gene", y = "Coefficient") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+# Guardar objeto final si deseas persistir
+save(modelo_info_elastic_modelo_1se, file = "modelo_info_elastic.RData")
+
+#       Gene         Coef
+# 1     CD99 8.262547e-04
+# 2   STARD4 7.849063e-04
+# 3     RHOC 6.502187e-04
+# 4    SNX12 3.540766e-04
+# 5     VASP 2.305091e-04
+# 6    LPIN1 3.208900e-05
+# 7    DDIT3 2.841826e-05
+# 8   OCIAD2 2.834926e-05
+# 9  TGFB1I1 2.310263e-05
+# 10 PPP1R18 2.165044e-05
+
+
+# ===============================
+# PARTE 3. MODELOS LASSO FORZADOS
+# ===============================
+
+#  Requiere glmnet
+library(glmnet)
+
+# 1. Buscar mejor alpha para Lasso (alpha = 1)
+alpha_grid <- seq(0.1, 1, by = 0.1)
+best_auc_lasso <- 0
+best_alpha_lasso <- 1  # por defecto Lasso puro
+
+for (a in alpha_grid) {
+  cv_model <- cv.glmnet(X_final, y_final, family = "binomial", alpha = a, nfolds = 5)
+  auc_val <- max(cv_model$cvm)
+  if (auc_val > best_auc_lasso) {
+    best_auc_lasso <- auc_val
+    best_alpha_lasso <- a
+  }
+}
+
+cat("✓ Mejor alpha para Lasso:", best_alpha_lasso, "con AUC de validación:", round(best_auc_lasso, 3), "\n")
+
+# 2. Ajustar ruta de modelos Lasso
+modelo_path <- glmnet(X_final, y_final, family = "binomial", alpha = best_alpha_lasso)
+
+# 3. Obtener número de genes seleccionados por lambda
+n_genes_lambda <- apply(coef(modelo_path), 2, function(b) sum(b != 0) - 1)  # sin intercepto
+
+# 4. Lambda que da 10 y 15 genes
+lambda_10 <- modelo_path$lambda[which.min(abs(n_genes_lambda - 10))]
+lambda_15 <- modelo_path$lambda[which.min(abs(n_genes_lambda - 15))]
+
+cat("Lambda para 10 genes:", lambda_10, "\n")
+cat("Lambda para 15 genes:", lambda_15, "\n")
+
+
+# ✓ Mejor alpha para Lasso: 1 con AUC de validación: 3.026 
+# Lambda para 10 genes: 0.09480925 
+# Lambda para 15 genes: 0.04299484 
+
+# 5. Ajustar modelos específicos
+modelo_lasso10 <- glmnet(X_final, y_final, family = "binomial", alpha = best_alpha_lasso, lambda = lambda_10)
+modelo_lasso15 <- glmnet(X_final, y_final, family = "binomial", alpha = best_alpha_lasso, lambda = lambda_15)
+
+# 6. Extraer genes seleccionados
+genes_lasso10 <- rownames(coef(modelo_lasso10))[coef(modelo_lasso10)[,1] != 0][-1]
+genes_lasso15 <- rownames(coef(modelo_lasso15))[coef(modelo_lasso15)[,1] != 0][-1]
+
+cat("Genes seleccionados (10 genes):", length(genes_lasso10), "\n")
+print(genes_lasso10)
+
+cat("Genes seleccionados (15 genes):", length(genes_lasso15), "\n")
+print(genes_lasso15)
+
+# 7. Guardar información de modelos Lasso
+modelo_info_lasso10 <- list(
+  modelo = modelo_lasso10,
+  genes = genes_lasso10,
+  lambda = lambda_10
+)
+
+modelo_info_lasso15 <- list(
+  modelo = modelo_lasso15,
+  genes = genes_lasso15,
+  lambda = lambda_15
+)
+
+save(modelo_info_lasso10, modelo_info_lasso15, file = "modelos_info_lasso.RData")
+
+# Genes seleccionados (10 genes): 10 
+#  [1] "CD99"   "HSPA1A" "INSIG1" "MBOAT2" "RHOC"   "SNX12"  "SPARC"  "TPM1"  
+#  [9] "TUBB2A" "VASP"  
+# Genes seleccionados (15 genes): 14 
+#  [1] "ALOX15B" "AQP3"    "CD99"    "HSPA1A"  "INSIG1"  "MBOAT2"  "OCIAD2" 
+#  [8] "RHOC"    "RNF11"   "SNX12"   "SPARC"   "STARD4"  "TUBB2A"  "VASP" 
+ 
+ 
+ # ===============================
+# PARTE 3B. LASSO NO FORZADO (OPTIMO POR CV)
+# ===============================
+
+# Ajustar modelo Lasso con mejor alpha y lambda.min (automático)
+modelo_cv_lasso <- cv.glmnet(X_final, y_final, family = "binomial", alpha = best_alpha_lasso, nfolds = 5)
+modelo_lasso_auto <- glmnet(X_final, y_final, family = "binomial", alpha = best_alpha_lasso, lambda = modelo_cv_lasso$lambda.min)
+
+# Extraer genes seleccionados
+genes_lasso_auto <- rownames(coef(modelo_lasso_auto))[coef(modelo_lasso_auto)[,1] != 0][-1]
+cat("Genes seleccionados (modelo Lasso automático):", length(genes_lasso_auto), "\n")
+print(genes_lasso_auto)
+
+# Guardar
+modelo_info_lasso_auto <- list(
+  modelo = modelo_lasso_auto,
+  genes = genes_lasso_auto,
+  lambda = modelo_cv_lasso$lambda.min
+)
+
+save(modelo_info_lasso_auto, file = "modelo_info_lasso_auto.RData")
+
+# Genes seleccionados (modelo Lasso automático): 16 
+#  [1] "ALDH1A3" "ALOX15B" "CD99"    "FDPS"    "HSPA1A"  "INSIG1"  "LPIN1"  
+#  [8] "MBOAT2"  "OCIAD2"  "RHOC"    "RNF11"   "SNX12"   "SPARC"   "STARD4" 
+# [15] "TUBB2A"  "VASP" 
+
+
+# ===============================
+# PARTE 3C. CURVAS ROC Y AUC PARA MODELOS LASSO
+# ===============================
+
+# Calcular predicciones
+pred_lasso10 <- as.numeric(predict(modelo_info_lasso10$modelo, newx = X_final, type = "response"))
+pred_lasso15 <- as.numeric(predict(modelo_info_lasso15$modelo, newx = X_final, type = "response"))
+pred_lasso_auto <- as.numeric(predict(modelo_info_lasso_auto$modelo, newx = X_final, type = "response"))
+
+# Calcular curvas ROC y AUC
+roc_lasso10 <- roc(y_final, pred_lasso10)
+roc_lasso15 <- roc(y_final, pred_lasso15)
+roc_lasso_auto <- roc(y_final, pred_lasso_auto)
+
+auc_lasso10 <- auc(roc_lasso10)
+auc_lasso15 <- auc(roc_lasso15)
+auc_lasso_auto <- auc(roc_lasso_auto)
+
+cat("\nAUC Lasso 10 genes:", round(auc_lasso10, 3), "\n")
+cat("AUC Lasso 15 genes:", round(auc_lasso15, 3), "\n")
+cat("AUC Lasso automático:", round(auc_lasso_auto, 3), "\n")
+
+# Plot ROC curves
+svg("ROC_Lasso_Comparison.svg", width = 8, height = 6)
+plot(roc_lasso10, col = "#1f77b4", lwd = 2, main = "ROC Curves - Lasso Models")
+lines(roc_lasso15, col = "#ff7f0e", lwd = 2)
+lines(roc_lasso_auto, col = "#2ca02c", lwd = 2)
+abline(a = 0, b = 1, lty = 2, col = "grey")
+legend("bottomright", legend = c(
+  paste0("Lasso 10 genes (AUC = ", round(auc_lasso10, 3), ")"),
+  paste0("Lasso 15 genes (AUC = ", round(auc_lasso15, 3), ")"),
+  paste0("Lasso automático (AUC = ", round(auc_lasso_auto, 3), ")")
+), col = c("#1f77b4", "#ff7f0e", "#2ca02c"), lwd = 2)
+dev.off()
+
+
+# AUC Lasso 10 genes: 0.917 
+# AUC Lasso 15 genes: 0.964 
+# AUC Lasso automático: 0.971 
+
+# ===============================
+# PARTE 3C. CURVAS ROC Y AUC PARA MODELOS LASSO + ELASTIC NET
+# ===============================
+
+# Calcular predicciones
+pred_lasso10 <- as.numeric(predict(modelo_info_lasso10$modelo, newx = X_final, type = "response"))
+pred_lasso15 <- as.numeric(predict(modelo_info_lasso15$modelo, newx = X_final, type = "response"))
+pred_lasso_auto <- as.numeric(predict(modelo_info_lasso_auto$modelo, newx = X_final, type = "response"))
+pred_elastic <- as.numeric(predict(modelo_info_elastic$modelo, newx = X_final, type = "response"))
+
+# Calcular curvas ROC y AUC
+roc_lasso10 <- roc(y_final, pred_lasso10)
+roc_lasso15 <- roc(y_final, pred_lasso15)
+roc_lasso_auto <- roc(y_final, pred_lasso_auto)
+roc_elastic <- roc(y_final, pred_elastic)
+
+auc_lasso10 <- auc(roc_lasso10)
+auc_lasso15 <- auc(roc_lasso15)
+auc_lasso_auto <- auc(roc_lasso_auto)
+auc_elastic <- auc(roc_elastic)
+
+cat("\nAUC Lasso 10 genes:", round(auc_lasso10, 3), "\n")
+cat("AUC Lasso 15 genes:", round(auc_lasso15, 3), "\n")
+cat("AUC Lasso automático:", round(auc_lasso_auto, 3), "\n")
+cat("AUC Elastic Net:", round(auc_elastic, 3), "\n")
+
+# Plot ROC curves
+svg("ROC_Lasso_Comparison.svg", width = 8, height = 6)
+plot(roc_lasso10, col = "#1f77b4", lwd = 2, main = "ROC Curves - Lasso vs Elastic Net")
+lines(roc_lasso15, col = "#ff7f0e", lwd = 2)
+lines(roc_lasso_auto, col = "#2ca02c", lwd = 2)
+lines(roc_elastic, col = "#d62728", lwd = 2)
+abline(a = 0, b = 1, lty = 2, col = "grey")
+legend("bottomright", legend = c(
+  paste0("Lasso 10 genes (AUC = ", round(auc_lasso10, 3), ")"),
+  paste0("Lasso 15 genes (AUC = ", round(auc_lasso15, 3), ")"),
+  paste0("Lasso automático (AUC = ", round(auc_lasso_auto, 3), ")"),
+  paste0("Elastic Net (AUC = ", round(auc_elastic, 3), ")")
+), col = c("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"), lwd = 2)
+dev.off()
+
+
+# AUC Lasso 10 genes: 0.917 
+# AUC Lasso 15 genes: 0.964 
+# AUC Lasso automático: 0.971 
+# AUC Elastic Net: 0.962 
+
+
+
+# ===============================
+# PARTE 4. BOOTSTRAPPING n = 50
+# ===============================
+
+datos2 <- read_xlsx("tus_datos_ncounterHNSCC_2025.xlsx")
+
+# ===============================
+# 8. BOOTSTRAPPING CLÁSICO (n = 50)
+# ===============================
+
+# --- Funciones auxiliares ---
+bootstrap_model <- function(datos2, indices_bootstrap) {
+  datos_boot <- datos2[indices_bootstrap, ]
+  datos_oob <- datos2[-unique(indices_bootstrap), ]
+
+  X_train <- datos_boot %>% select(-Patient, -Grupo) %>% as.matrix()
+  y_train <- ifelse(datos_boot$Grupo == "M", 1, 0)
+
+  X_test <- datos_oob %>% select(-Patient, -Grupo) %>% as.matrix()
+  y_test <- ifelse(datos_oob$Grupo == "M", 1, 0)
+
+  # Imputar missing
+  for (i in 1:ncol(X_train)) {
+    X_train[is.na(X_train[, i]), i] <- mean(X_train[, i], na.rm = TRUE)
+  }
+  for (i in 1:ncol(X_test)) {
+    X_test[is.na(X_test[, i]), i] <- mean(X_test[, i], na.rm = TRUE)
+  }
+
+  modelo_cv <- cv.glmnet(X_train, y_train, family = "binomial", alpha = 0.5)
+  best_lambda <- modelo_cv$lambda.1se
+  modelo <- glmnet(X_train, y_train, family = "binomial", alpha = 0.5, lambda = best_lambda)
+
+  # Predicciones
+  pred_train <- predict(modelo, X_train, type = "response")
+  pred_test <- predict(modelo, X_test, type = "response")
+
+  # Métricas
+  auc_in <- tryCatch(as.numeric(auc(roc(y_train, pred_train))), error = function(e) NA)
+  auc_oob <- if (length(unique(y_test)) > 1) tryCatch(as.numeric(auc(roc(y_test, pred_test))), error = function(e) NA) else NA
+  auprc_in <- tryCatch(PRROC::pr.curve(scores.class0 = pred_train, weights.class0 = y_train, curve = FALSE)$auc.integral, error = function(e) NA)
+  auprc_oob <- if (length(unique(y_test)) > 1) tryCatch(PRROC::pr.curve(scores.class0 = pred_test, weights.class0 = y_test, curve = FALSE)$auc.integral, error = function(e) NA) else NA
+
+  # Genes seleccionados
+  genes <- rownames(coef(modelo))[coef(modelo)[, 1] != 0][-1]
+
+  return(list(
+    auc_in = auc_in,
+    auc_oob = auc_oob,
+    auprc_in = auprc_in,
+    auprc_oob = auprc_oob,
+    genes = genes
+  ))
+}
+
+# --- Bootstrapping clásico ---
+n_bootstraps <- 50
+set.seed(123)
+
+resultados_bootstrap <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap", i, "\n")
+  idx <- sample(1:nrow(datos), replace = TRUE)
+  resultados_bootstrap[[i]] <- bootstrap_model(datos, idx)
+}
+
+save(resultados_bootstrap, file = "resultados_bootstrap.RData")
+
+
+# A) Bootstrapping clásico
+bootstrap_model <- function(datos2, indices_bootstrap) {
+  # 1. Crear datasets
+  datos_boot <- datos2[indices_bootstrap, ]
+  datos_oob <- datos2[-unique(indices_bootstrap), ]
+
+  X_train <- as.matrix(datos_boot %>% select(-Grupo, -Patient))
+  y_train <- ifelse(datos_boot$Grupo == "M", 1, 0)
+
+  X_test <- as.matrix(datos_oob %>% select(-Grupo, -Patient))
+  y_test <- ifelse(datos_oob$Grupo == "M", 1, 0)
+
+  # 2. Entrenar modelo Elastic Net
+  modelo_cv <- cv.glmnet(X_train, y_train, family = "binomial", alpha = 0.5, nfolds = 5)
+  best_lambda <- modelo_cv$lambda.1se
+  modelo_final <- glmnet(X_train, y_train, family = "binomial", alpha = 0.5, lambda = best_lambda)
+
+  # 3. Predicciones
+  pred_train <- predict(modelo_final, X_train, type = "response")[, 1]
+  pred_test <- predict(modelo_final, X_test, type = "response")[, 1]
+
+  # 4. Métricas
+  auc_in <- tryCatch(as.numeric(pROC::roc(y_train, pred_train)$auc), error = function(e) NA)
+  auc_oob <- if (length(unique(y_test)) > 1) {
+    tryCatch(as.numeric(pROC::roc(y_test, pred_test)$auc), error = function(e) NA)
+  } else {
+    NA
+  }
+
+  auprc_in <- tryCatch(PRROC::pr.curve(scores.class0 = pred_train, weights.class0 = y_train, curve = FALSE)$auc.integral, error = function(e) NA)
+  auprc_oob <- if (length(unique(y_test)) > 1) {
+    tryCatch(PRROC::pr.curve(scores.class0 = pred_test, weights.class0 = y_test, curve = FALSE)$auc.integral, error = function(e) NA)
+  } else {
+    NA
+  }
+
+  # 5. Extraer genes y coeficientes de forma segura
+  coef_modelo <- coef(modelo_final)
+
+  if (is.matrix(coef_modelo)) {
+    genes <- rownames(coef_modelo)[coef_modelo[, 1] != 0][-1]  # sin intercepto
+    coefs <- coef_modelo[coef_modelo[, 1] != 0][-1, 1]
+  } else {
+    genes <- NA
+    coefs <- NA
+  }
+
+  # 6. Resultado
+  return(list(
+    auc_in = auc_in,
+    auc_oob = auc_oob,
+    auprc_in = auprc_in,
+    auprc_oob = auprc_oob,
+    genes = genes,
+    coeficientes = coefs
+  ))
+}
+
+
+n_bootstraps <- 50
+set.seed(123)
+
+resultados_bootstrap <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap", i, "\n")
+  idx <- sample(1:nrow(datos2), replace = TRUE)
+  resultados_bootstrap[[i]] <- bootstrap_model(datos2, idx)
+}
+
+# B) Corrección .632
+safe_extract <- function(x, campo) {
+  val <- tryCatch(x[[campo]], error = function(e) NA)
+  if (is.numeric(val)) return(val) else return(NA)
+}
+
+auc_in <- sapply(resultados_bootstrap, function(x) safe_extract(x, "auc_in"))
+auc_oob <- sapply(resultados_bootstrap, function(x) safe_extract(x, "auc_oob"))
+auprc_in <- sapply(resultados_bootstrap, function(x) safe_extract(x, "auprc_in"))
+auprc_oob <- sapply(resultados_bootstrap, function(x) safe_extract(x, "auprc_oob"))
+
+valid_auc_idx <- which(!is.na(auc_in) & !is.na(auc_oob))
+auc_632 <- mean(0.368 * auc_in[valid_auc_idx] + 0.632 * auc_oob[valid_auc_idx])
+
+valid_auprc_idx <- which(!is.na(auprc_in) & !is.na(auprc_oob))
+auprc_632 <- mean(0.368 * auprc_in[valid_auprc_idx] + 0.632 * auprc_oob[valid_auprc_idx])
+
+cat("\nAUC corregido (.632):", round(auc_632, 3), "\n")
+cat("AUPRC corregido (.632):", round(auprc_632, 3), "\n")
+
+# AUC corregido (.632): 0.899 
+# AUPRC corregido (.632): 0.898 
+
+C) bootstrap_model_estratificado
+## Stratified bootstrapping?
+
+# En lugar de samplear todo el dataset junto (lo clásico en bootstrap),
+# hacemos:
+
+#   Bootstrap separado dentro de cada grupo (M vs NM)
+#   Luego combinamos las muestras
+#   Así garantizamos que en cada Bootstrap:
+
+    # Hay pacientes "M" 
+    # Hay pacientes "NM" 
+
+#  Y por tanto, siempre puedes calcular ROC y PR sin problemas.
+
+# Un nuevo bootstrap_model_estratificado()
+# Un nuevo for de bootstraps respetando las proporciones.
+
+
+
+bootstrap_model_estratificado <- function(datos2, indices_bootstrap) {
+  
+  # 1. Crear datasets
+  datos_bootstrap <- datos2[indices_bootstrap, ]
+  datos_oob <- datos2[-unique(indices_bootstrap), ]
+  
+  X_train <- as.matrix(datos_bootstrap %>% select(-Grupo))
+  y_train <- ifelse(datos_bootstrap$Grupo == "M", 1, 0)
+  
+  X_test <- as.matrix(datos_oob %>% select(-Grupo))
+  y_test <- ifelse(datos_oob$Grupo == "M", 1, 0)
+  
+  # 2. Entrenar modelo Elastic Net
+  modelo_cv <- cv.glmnet(X_train, y_train, family = "binomial", alpha = 0.5, nfolds = 5)
+  best_lambda <- modelo_cv$lambda.1se
+  final_model <- glmnet(X_train, y_train, family = "binomial", alpha = 0.5, lambda = best_lambda)
+  
+  # 3. Predicciones
+  pred_train <- predict(final_model, X_train, type = "response")[,1]
+  pred_test <- predict(final_model, X_test, type = "response")[,1]
+  
+  # 4. Calcular métricas
+  auc_in <- tryCatch(as.numeric(pROC::roc(y_train, pred_train)$auc), error = function(e) NA)
+  auc_oob <- if (length(unique(y_test)) > 1) tryCatch(as.numeric(pROC::roc(y_test, pred_test)$auc), error = function(e) NA) else NA
+  
+  auprc_in <- tryCatch(PRROC::pr.curve(scores.class0 = pred_train, weights.class0 = y_train, curve = FALSE)$auc.integral, error = function(e) NA)
+  auprc_oob <- if (length(unique(y_test)) > 1) tryCatch(PRROC::pr.curve(scores.class0 = pred_test, weights.class0 = y_test, curve = FALSE)$auc.integral, error = function(e) NA) else NA
+  
+  # 5. Extraer genes y coeficientes de forma segura
+  coeficientes_modelo <- coef(final_model)
+  
+  if (is.matrix(coeficientes_modelo)) {
+    # Caso normal
+    genes_seleccionados <- rownames(coeficientes_modelo)[coeficientes_modelo[,1] != 0][-1]  # quitamos intercept
+    valores_coef <- coeficientes_modelo[coeficientes_modelo[,1] != 0][-1, 1]
+  } else {
+    # Caso raro: sólo intercepto
+    genes_seleccionados <- NA
+    valores_coef <- NA
+  }
+  
+  # 6. Guardar todo
+  return(list(
+    auc_in = auc_in,
+    auc_oob = auc_oob,
+    auprc_in = auprc_in,
+    auprc_oob = auprc_oob,
+    genes = genes_seleccionados,
+    coeficientes = valores_coef
+  ))
+}
+
+
+bootstrap_model_estratificado <- function(datos2, indices_bootstrap) {
+  datos_boot <- datos2[indices_bootstrap, ]
+  datos_oob <- datos2[-unique(indices_bootstrap), ]
+
+  X_train <- as.matrix(datos_boot %>% select(-Grupo, -Patient))
+  y_train <- ifelse(datos_boot$Grupo == "M", 1, 0)
+
+  X_test <- as.matrix(datos_oob %>% select(-Grupo, -Patient))
+  y_test <- ifelse(datos_oob$Grupo == "M", 1, 0)
+
+  modelo_cv <- cv.glmnet(X_train, y_train, family = "binomial", alpha = 0.5)
+  lambda_best <- modelo_cv$lambda.1se
+  modelo_final <- glmnet(X_train, y_train, family = "binomial", alpha = 0.5, lambda = lambda_best)
+
+  # Predicciones
+  pred_train <- predict(modelo_final, X_train, type = "response")[, 1]
+  pred_test <- predict(modelo_final, X_test, type = "response")[, 1]
+
+  # Métricas
+  auc_in <- tryCatch(auc(pROC::roc(y_train, pred_train)), error = function(e) NA)
+  auc_oob <- if (length(unique(y_test)) > 1) tryCatch(auc(pROC::roc(y_test, pred_test)), error = function(e) NA) else NA
+
+  auprc_in <- tryCatch(PRROC::pr.curve(scores.class0 = pred_train, weights.class0 = y_train, curve = FALSE)$auc.integral, error = function(e) NA)
+  auprc_oob <- if (length(unique(y_test)) > 1) tryCatch(PRROC::pr.curve(scores.class0 = pred_test, weights.class0 = y_test, curve = FALSE)$auc.integral, error = function(e) NA) else NA
+
+  # Extraer coeficientes de forma segura
+  coef_modelo <- coef(modelo_final)
+  if (is.matrix(coef_modelo)) {
+    genes <- rownames(coef_modelo)[coef_modelo[, 1] != 0][-1]
+    coefs <- coef_modelo[coef_modelo[, 1] != 0][-1, 1]
+  } else {
+    genes <- NA
+    coefs <- NA
+  }
+
+  return(list(
+    auc_in = auc_in,
+    auc_oob = auc_oob,
+    auprc_in = auprc_in,
+    auprc_oob = auprc_oob,
+    genes = genes,
+    coeficientes = coefs
+  ))
+}
+
+n_bootstraps <- 50
+set.seed(123)
+
+resultados_bootstrap_estratificado <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap", i, "\n")
+  indices <- estratificado_sample(datos2$Grupo)
+  resultados_bootstrap_estratificado[[i]] <- bootstrap_model_estratificado(datos2, indices)
+}
+
+
+# Función segura para extraer campos
+safe_extract <- function(x, campo) {
+  valor <- tryCatch(x[[campo]], error = function(e) NA)
+  if (is.numeric(valor)) return(valor) else return(NA)
+}
+
+# Extraer métricas
+auc_in <- sapply(resultados_bootstrap_estratificado, function(x) safe_extract(x, "auc_in"))
+auc_oob <- sapply(resultados_bootstrap_estratificado, function(x) safe_extract(x, "auc_oob"))
+
+auprc_in <- sapply(resultados_bootstrap_estratificado, function(x) safe_extract(x, "auprc_in"))
+auprc_oob <- sapply(resultados_bootstrap_estratificado, function(x) safe_extract(x, "auprc_oob"))
+
+# Filtrar los válidos
+valid_auc <- which(!is.na(auc_in) & !is.na(auc_oob))
+valid_pr <- which(!is.na(auprc_in) & !is.na(auprc_oob))
+
+# Calcular .632
+auc_632_stratified <- mean(0.368 * auc_in[valid_auc] + 0.632 * auc_oob[valid_auc], na.rm = TRUE)
+auprc_632_stratified <- mean(0.368 * auprc_in[valid_pr] + 0.632 * auprc_oob[valid_pr], na.rm = TRUE)
+
+cat(" AUC .632 estratificado:", round(auc_632_stratified, 3), "\n")
+cat(" AUPRC .632 estratificado:", round(auprc_632_stratified, 3), "\n")
+
+#
+#  AUC .632 estratificado: 0.895 
+#  AUPRC .632 estratificado: 0.904 
+
+
+# Función de muestreo estratificado simulado (15% M)
+
+estratificado_sample_simulado <- function(Grupo, prop_M = 0.15, n_total = NULL) {
+  if (is.null(n_total)) {
+    n_total <- length(Grupo)  # por defecto igual tamaño que original
+  }
+
+  n_M <- round(n_total * prop_M)
+  n_NM <- n_total - n_M
+
+  idx_M <- which(Grupo == "M")
+  idx_NM <- which(Grupo == "NM")
+
+  idx_M_boot <- sample(idx_M, n_M, replace = TRUE)
+  idx_NM_boot <- sample(idx_NM, n_NM, replace = TRUE)
+
+  return(c(idx_M_boot, idx_NM_boot))
+}
+
+n_bootstraps <- 50
+set.seed(123)
+
+resultados_bootstrap_simulado <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap simulado", i, "\n")
+  indices <- estratificado_sample_simulado(datos2$Grupo, prop_M = 0.15)
+  resultados_bootstrap_simulado[[i]] <- bootstrap_model_estratificado(datos2, indices)
+}
+
+
+# Extraer métricas
+auc_in_sim <- sapply(resultados_bootstrap_simulado, function(x) safe_extract(x, "auc_in"))
+auc_oob_sim <- sapply(resultados_bootstrap_simulado, function(x) safe_extract(x, "auc_oob"))
+
+auprc_in_sim <- sapply(resultados_bootstrap_simulado, function(x) safe_extract(x, "auprc_in"))
+auprc_oob_sim <- sapply(resultados_bootstrap_simulado, function(x) safe_extract(x, "auprc_oob"))
+
+# Índices válidos
+valid_auc_sim <- which(!is.na(auc_in_sim) & !is.na(auc_oob_sim))
+valid_pr_sim <- which(!is.na(auprc_in_sim) & !is.na(auprc_oob_sim))
+
+# Calcular .632
+auc_632_sim <- mean(0.368 * auc_in_sim[valid_auc_sim] + 0.632 * auc_oob_sim[valid_auc_sim], na.rm = TRUE)
+auprc_632_sim <- mean(0.368 * auprc_in_sim[valid_pr_sim] + 0.632 * auprc_oob_sim[valid_pr_sim], na.rm = TRUE)
+
+cat(" AUC .632 (simulado 15% M):", round(auc_632_sim, 3), "\n")
+cat(" AUPRC .632 (simulado 15% M):", round(auprc_632_sim, 3), "\n")
+
+
+#  AUC .632 (simulado 15% M): 0.836 
+#  AUPRC .632 (simulado 15% M): 0.903 
+
+
+library(ggplot2)
+# auc_elastic → Elastic Net interno
+# auc_lasso10 → Lasso 10 genes
+# auc_lasso15 → Lasso 15 genes
+# auc_lasso_auto → Lasso automático
+# auc_632 → Elastic Net con bootstrap clásico .632
+# auc_632_sim15 → Elastic Net con bootstrap estratificado (simulado 15% M)
+
+
+#  Paso 1: Crear tabla con los valores de AUC
+auc_df <- data.frame(
+  Metodo = c(
+    "Elastic Net (Interno)",
+    "Lasso 10 genes",
+    "Lasso 15 genes",
+    "Lasso (by default 16 genes)",
+    "Elastic Net .632 (Bootstrap estrat 50%M-50%NM)",
+    "Elastic Net .632(Bootstrap estrat sim 15%M-85%NM.)"
+  ),
+  AUC = c(
+    round(auc_elastic, 3),
+    round(auc_lasso10, 3),
+    round(auc_lasso15, 3),
+    round(auc_lasso_auto, 3),
+    round(auc_632, 3),
+    round(auc_632_stratified, 3)
+  )
+)
+
+#  Paso 2: Ordenar por AUC descendente si deseas
+auc_df <- auc_df[order(-auc_df$AUC), ]
+auc_df$Metodo <- factor(auc_df$Metodo, levels = auc_df$Metodo)
+
+#  Paso 3: Barplot
+svg("Comparacion_AUC_Modelos.svg", width = 12, height = 10)
+ggplot(auc_df, aes(x = Metodo, y = AUC)) +
+  geom_bar(stat = "identity", fill = "firebrick") +
+  geom_text(aes(label = AUC), vjust = -0.5, size = 4.5) +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Comparación de AUC entre Modelos",
+    x = NULL,
+    y = "AUC"
+  ) +
+  ylim(0, 1) +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1, face = "bold"),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+dev.off()
+
+
+# Librerías necesarias
+library(tidyverse)
+
+# Datos (reemplaza con los reales si los tienes)
+tabla_modelos <- tibble(
+  Modelo = c(
+    "Elastic Net (.632)", 
+    "Lasso 15 (.632)", 
+    "Lasso 10 (.632)", 
+    "Bootstrap clásico", 
+    "Bootstrap estratificado", 
+    "Bootstrap simulado 15% M"
+  ),
+  AUC = c(0.925, 0.964, 0.917, 0.888, 0.896, 0.879),
+  AUPRC = c(0.936, 0.918, 0.910, 0.903, 0.915, 0.892)
+)
+
+# Convertir a formato largo
+tabla_larga <- tabla_modelos %>%
+  pivot_longer(cols = c(AUC, AUPRC), names_to = "Métrica", values_to = "Valor")
+
+# Barplot
+ggplot(tabla_larga, aes(x = reorder(Modelo, -Valor), y = Valor, fill = Métrica)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.7), width = 0.6) +
+  scale_fill_manual(values = c("AUC" = "#3C8DFF", "AUPRC" = "#FF5733")) +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Comparación de AUC y AUPRC entre modelos",
+    x = NULL,
+    y = "Valor"
+  ) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, face = "bold"),
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    legend.title = element_blank()
+  )
+
+# Guardar (opcional)
+ggsave("Comparacion_AUC_AUPRC_6modelos.svg", width = 10, height = 6)
+
+
+# ===============================
+# PARTE 5. ANÁLISIS DE FRECUENCIA Y COMPARACIÓN DE GENES
+# ===============================
+
+bootstrap_model <- function(datos, indices_bootstrap) {
+  datos_boot <- datos[indices_bootstrap, ]
+  datos_oob <- datos[-unique(indices_bootstrap), ]
+
+  X_train <- as.matrix(datos_boot %>% select(-Grupo, -Patient))
+  y_train <- ifelse(datos_boot$Grupo == "M", 1, 0)
+
+  X_test <- as.matrix(datos_oob %>% select(-Grupo, -Patient))
+  y_test <- ifelse(datos_oob$Grupo == "M", 1, 0)
+
+  modelo <- cv.glmnet(X_train, y_train, family = "binomial", alpha = 0.5)
+  final_model <- glmnet(X_train, y_train, family = "binomial", lambda = modelo$lambda.min, alpha = 0.5)
+
+  pred_train <- predict(final_model, X_train, type = "response")[, 1]
+  pred_test <- predict(final_model, X_test, type = "response")[, 1]
+
+  auc_in <- tryCatch(as.numeric(pROC::roc(y_train, pred_train)$auc), error = function(e) NA)
+  auc_oob <- if (length(unique(y_test)) > 1) tryCatch(as.numeric(pROC::roc(y_test, pred_test)$auc), error = function(e) NA) else NA
+
+  coefs <- coef(final_model)
+  if (is.matrix(coefs) && sum(coefs[-1, 1] != 0) > 0) {
+    genes <- rownames(coefs)[coefs[-1, 1] != 0][-1]
+    valores <- coefs[coefs[-1, 1] != 0][-1, 1]
+  } else {
+    genes <- character(0)
+    valores <- numeric(0)
+  }
+
+  return(list(
+    auc_in = auc_in,
+    auc_oob = auc_oob,
+    genes = genes,
+    coeficientes = valores
+  ))
+}
+
+genes_bootstraps <- unlist(lapply(resultados_bootstrap, function(x) {
+  if (!is.null(x$genes) && length(x$genes) > 0) return(x$genes) else return(NULL)
+}))
+
+
+# A) FRECUENCIA DE LOS 20 GENES MÁS RECURRENTES EN BOOTSTRAPPING
+
+# Extraer genes de cada bootstrap
+genes_bootstraps <- unlist(lapply(resultados_bootstrap, function(x) x$genes))
+
+# Calcular frecuencia de aparición
+tabla_frecuencia <- as.data.frame(table(genes_bootstraps)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20)
+
+# Barplot de frecuencia
+library(ggplot2)
+svg("Barplot_Top20_Genes_Bootstrap.svg", width = 8, height = 6)
+ggplot(tabla_frecuencia, aes(x = reorder(genes_bootstraps, Freq), y = Freq)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top 20 Genes by Frequency in Bootstrapping",
+       x = "Gene",
+       y = "Frequency") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+genes_bootstraps_strat <- unlist(lapply(resultados_bootstrap_estratificado, function(x) x$genes))
+
+# Calcular frecuencia de aparición
+tabla_frecuencia2 <- as.data.frame(table(genes_bootstraps_strat)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20)
+
+# Barplot de frecuencia
+library(ggplot2)
+svg("Barplot_Top20_Genes_Bootstrap_stratified50.svg", width = 8, height = 6)
+ggplot(tabla_frecuencia2, aes(x = reorder(genes_bootstraps_strat, Freq), y = Freq)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top 20 Genes by Frequency in Bootstrapping",
+       x = "Gene",
+       y = "Frequency") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+estratificado_sample_simulado <- function(Grupo, prop_M = 0.15, n_total = NULL) {
+  if (is.null(n_total)) {
+    n_total <- length(Grupo)
+  }
+  n_M <- round(n_total * prop_M)
+  n_NM <- n_total - n_M
+
+  idx_M <- which(Grupo == "M")
+  idx_NM <- which(Grupo == "NM")
+
+  idx_M_boot <- sample(idx_M, n_M, replace = TRUE)
+  idx_NM_boot <- sample(idx_NM, n_NM, replace = TRUE)
+
+  return(c(idx_M_boot, idx_NM_boot))
+}
+
+set.seed(123)
+n_bootstraps <- 50
+resultados_bootstrap_sim15 <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap", i, "\n")
+  idx <- estratificado_sample_simulado(Grupo = datos2$Grupo, prop_M = 0.15)
+  resultados_bootstrap_sim15[[i]] <- bootstrap_model_estratificado(datos2, idx)
+}
+
+
+genes_bootstraps_stratsim15 <- unlist(lapply(resultados_bootstrap_sim15, function(x) {
+  if (!is.null(x$genes) && !all(is.na(x$genes))) return(x$genes) else return(NULL)
+}))
+
+genes_bootstraps_stratsim15 <- unlist(lapply(resultados_bootstrap_simulado, function(x) x$genes))
+
+# Calcular frecuencia de aparición
+tabla_frecuencia3 <- as.data.frame(table(genes_bootstraps_stratsim15)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20)
+
+
+library(ggplot2)
+svg("Barplot_Top20_Genes_Bootstrap_stratified_sim15.svg", width = 8, height = 6)
+ggplot(tabla_frecuencia3, aes(x = reorder(genes_bootstraps_stratsim15, Freq), y = Freq)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top 20 Genes by Frequency in Bootstrapping",
+       x = "Gene",
+       y = "Frequency") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+resultados_bootstrap  # clasic
+resultados_bootstrap_estratificado # stratified 50
+resultados_bootstrap_simulado # stratified simulated 15
+genes_bootstraps # clasic 
+genes_bootstraps_strat # stratified 50
+genes_bootstraps_stratsim15 # stratified simulated 15
+
+# Asegurar que resultados_bootstrap_simulado existe y está bien formado
+if (exists("resultados_bootstrap_simulado")) {
+  genes_bootstraps_stratsim15 <- unlist(
+    lapply(resultados_bootstrap_simulado, function(x) {
+      if (!is.null(x$genes) && length(x$genes) > 0 && !all(is.na(x$genes))) {
+        return(x$genes)
+      } else {
+        return(NULL)
+      }
+    })
+  )
+
+  cat("Número total de genes extraídos:", length(genes_bootstraps_stratsim15), "\n")
+
+  # Ver si se extrajo algo
+  if (length(genes_bootstraps_stratsim15) == 0) {
+    warning(" No se extrajeron genes válidos desde resultados_bootstrap_simulado.")
+  } else {
+    # Crear tabla de frecuencia
+    tabla_frecuencia_15sim <- as.data.frame(table(gene = genes_bootstraps_stratsim15)) %>%
+      arrange(desc(Freq)) %>%
+      slice(1:20)
+
+    # Barplot
+    library(ggplot2)
+    svg("Barplot_Top20_Genes_Bootstrap_StratSim15.svg", width = 8, height = 6)
+    ggplot(tabla_frecuencia_15sim, aes(x = reorder(gene, Freq), y = Freq)) +
+      geom_bar(stat = "identity", fill = "#FF7F0E") +
+      coord_flip() +
+      theme_minimal(base_size = 14) +
+      labs(
+        title = "Top 20 Genes - Stratified Simulated 15% M",
+        x = "Gene", y = "Frequency"
+      ) +
+      theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+    dev.off()
+  }
+} else {
+  stop(" El objeto resultados_bootstrap_simulado no está definido.")
+}
+
+
+# Número total de genes extraídos: 0 
+# Warning message:
+#  No se extrajeron genes válidos desde resultados_bootstrap_simulado.
+
+
+estratificado_sample_simulado <- function(Grupo, prop_M = 0.25, n_total = NULL) {
+  if (is.null(n_total)) {
+    n_total <- length(Grupo)
+  }
+
+  n_M <- round(n_total * prop_M)
+  n_NM <- n_total - n_M
+
+  idx_M <- which(Grupo == "M")
+  idx_NM <- which(Grupo == "NM")
+
+  idx_M_boot <- sample(idx_M, n_M, replace = TRUE)
+  idx_NM_boot <- sample(idx_NM, n_NM, replace = TRUE)
+
+  indices_bootstrap <- c(idx_M_boot, idx_NM_boot)
+  return(indices_bootstrap)
+}
+
+set.seed(123)
+n_bootstraps <- 50
+resultados_bootstrap_sim25 <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap", i, "\n")
+  idx <- estratificado_sample_simulado(Grupo = datos2$Grupo, prop_M = 0.25)
+  resultados_bootstrap_sim25[[i]] <- bootstrap_model_estratificado(datos2, idx)
+}
+
+
+genes_bootstraps_stratsim15 <- unlist(lapply(resultados_bootstrap_sim25, function(x) {
+  if (!is.null(x$genes) && !all(is.na(x$genes))) return(x$genes) else return(NULL)
+}))
+
+genes_bootstraps_stratsim25 <- unlist(lapply(resultados_bootstrap_sim25, function(x) x$genes))
+
+# Calcular frecuencia de aparición
+tabla_frecuencia3 <- as.data.frame(table(genes_bootstraps_stratsim25)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20)
+
+
+library(ggplot2)
+svg("Barplot_Top20_Genes_Bootstrap_stratified_sim25.svg", width = 8, height = 6)
+ggplot(tabla_frecuencia3, aes(x = reorder(genes_bootstraps_stratsim25, Freq), y = Freq)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top 20 Genes by Frequency in Bootstrapping simulated 25",
+       x = "Gene",
+       y = "Frequency") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+buscar_lambda_con_genes <- function(X, y, alpha = 0.5, n_genes_deseados = 10) {
+  lambda_seq <- exp(seq(log(1e-5), log(1), length.out = 100))
+  for (lambda_val in lambda_seq) {
+    modelo <- glmnet(X, y, family = "binomial", alpha = alpha, lambda = lambda_val)
+    genes <- rownames(coef(modelo))[coef(modelo)[,1] != 0][-1]  # quitar intercept
+    if (length(genes) >= n_genes_deseados) {
+      return(list(modelo = modelo, lambda = lambda_val, genes = genes))
+    }
+  }
+  return(NULL)  # si no encontró
+}
+
+
+
+
+estratificado_sample_simulado <- function(Grupo, prop_M = 0.15, n_total = NULL) {
+  if (is.null(n_total)) {
+    n_total <- length(Grupo)
+  }
+  n_M <- round(n_total * prop_M)
+  n_NM <- n_total - n_M
+
+  idx_M <- which(Grupo == "M")
+  idx_NM <- which(Grupo == "NM")
+
+  idx_M_boot <- sample(idx_M, n_M, replace = TRUE)
+  idx_NM_boot <- sample(idx_NM, n_NM, replace = TRUE)
+
+  return(c(idx_M_boot, idx_NM_boot))
+}
+
+set.seed(123)
+n_bootstraps <- 50
+resultados_bootstrap_sim15 <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap", i, "\n")
+  idx <- estratificado_sample_simulado(Grupo = datos2$Grupo, prop_M = 0.15)
+  resultados_bootstrap_sim15[[i]] <- bootstrap_model_estratificado(datos2, idx)
+}
+
+
+genes_bootstraps_stratsim15 <- unlist(lapply(resultados_bootstrap_sim15, function(x) {
+  if (!is.null(x$genes) && !all(is.na(x$genes))) return(x$genes) else return(NULL)
+}))
+
+genes_bootstraps_stratsim15 <- unlist(lapply(resultados_bootstrap_simulado, function(x) x$genes))
+
+# Calcular frecuencia de aparición
+tabla_frecuencia3 <- as.data.frame(table(genes_bootstraps_stratsim15)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20)
+
+
+library(ggplot2)
+svg("Barplot_Top20_Genes_Bootstrap_stratified_sim15.svg", width = 8, height = 6)
+ggplot(tabla_frecuencia3, aes(x = reorder(genes_bootstraps_stratsim15, Freq), y = Freq)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top 20 Genes by Frequency in Bootstrapping",
+       x = "Gene",
+       y = "Frequency") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+How I modify the script using this? I dont get it, can you write to me ? 
+# Buscar lambda que seleccione al menos 10 genes
+res <- buscar_lambda_con_genes(X_train, y_train, alpha = 0.5, n_genes_deseados = 10)
+
+if (!is.null(res)) {
+  final_model <- res$modelo
+  selected_genes <- res$genes
+  coeficientes <- coef(final_model)[selected_genes, 1]
+} else {
+  selected_genes <- NA
+  coeficientes <- NA
+}
+
+
+# --- 2. Frecuencia estratificada 50% ---
+genes_bootstraps_strat <- unlist(lapply(resultados_bootstrap_estratificado, function(x) {
+  if (!is.null(x$genes) && !all(is.na(x$genes))) {
+    return(x$genes)
+  } else {
+    # RECONSTRUIR datos con los índices si genes faltan
+    idx <- estratificado_sample(datos2$Grupo)  # función que usaste para generar los índices
+    X <- as.matrix(datos2[idx, -which(names(datos2) %in% c("Patient", "Grupo"))])
+    y <- ifelse(datos2$Grupo[idx] == "M", 1, 0)
+    res <- buscar_lambda_con_genes(X, y, alpha = 0.5, n_genes_deseados = 10)
+    return(res$genes)
+  }
+}))
+
+# --- 3. Frecuencia simulada 15% ---
+genes_bootstraps_stratsim15 <- unlist(lapply(resultados_bootstrap_sim15, function(x) {
+  if (!is.null(x$genes) && !all(is.na(x$genes))) {
+    return(x$genes)
+  } else {
+    idx <- estratificado_sample_simulado(datos2$Grupo, prop_M = 0.15)
+    X <- as.matrix(datos2[idx, -which(names(datos2) %in% c("Patient", "Grupo"))])
+    y <- ifelse(datos2$Grupo[idx] == "M", 1, 0)
+    res <- buscar_lambda_con_genes(X, y, alpha = 0.5, n_genes_deseados = 10)
+    return(res$genes)
+  }
+}))
+
+# ===============================
+# PARTE 5. ANÁLISIS DE FRECUENCIA Y COMPARACIÓN DE GENES
+# ===============================
+
+# A) FRECUENCIA DE LOS 20 GENES MÁS RECURRENTES EN BOOTSTRAPPING
+
+# --- 1. Frecuencia clásica ---
+genes_bootstraps <- unlist(lapply(resultados_bootstrap, function(x) {
+  if (!is.null(x$genes) && !all(is.na(x$genes))) return(x$genes) else return(NULL)
+}))
+tabla_frecuencia_clasico <- as.data.frame(table(gene = genes_bootstraps)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20) %>% mutate(Metodo = "Clásico")
+
+# --- 2. Frecuencia estratificada 50% ---
+# Regenerar si necesario
+genes_bootstraps_strat <- vector("list", length(resultados_bootstrap_estratificado))
+for (i in seq_along(resultados_bootstrap_estratificado)) {
+  x <- resultados_bootstrap_estratificado[[i]]
+  if (!is.null(x$genes) && !all(is.na(x$genes))) {
+    genes_bootstraps_strat[[i]] <- x$genes
+  } else {
+    idx <- estratificado_sample(datos2$Grupo)  # función que genera índices estratificados
+    X <- as.matrix(datos2[idx, -which(names(datos2) %in% c("Patient", "Grupo"))])
+    y <- ifelse(datos2$Grupo[idx] == "M", 1, 0)
+    res <- buscar_lambda_con_genes(X, y, alpha = 0.5, n_genes_deseados = 10)
+    genes_bootstraps_strat[[i]] <- res$genes
+  }
+}
+genes_bootstraps_strat <- unlist(genes_bootstraps_strat)
+tabla_frecuencia_strat50 <- as.data.frame(table(gene = genes_bootstraps_strat)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20) %>% mutate(Metodo = "Estratificado 50%")
+
+# --- 3. Frecuencia simulada 15% ---
+genes_bootstraps_stratsim15 <- vector("list", length(resultados_bootstrap_sim15))
+for (i in seq_along(resultados_bootstrap_sim15)) {
+  x <- resultados_bootstrap_sim15[[i]]
+  if (!is.null(x$genes) && !all(is.na(x$genes))) {
+    genes_bootstraps_stratsim15[[i]] <- x$genes
+  } else {
+    idx <- estratificado_sample_simulado(datos2$Grupo, prop_M = 0.15)
+    X <- as.matrix(datos2[idx, -which(names(datos2) %in% c("Patient", "Grupo"))])
+    y <- ifelse(datos2$Grupo[idx] == "M", 1, 0)
+    res <- buscar_lambda_con_genes(X, y, alpha = 0.5, n_genes_deseados = 10)
+    genes_bootstraps_stratsim15[[i]] <- res$genes
+  }
+}
+genes_bootstraps_stratsim15 <- unlist(genes_bootstraps_stratsim15)
+tabla_frecuencia_sim15 <- as.data.frame(table(gene = genes_bootstraps_stratsim15)) %>%
+  arrange(desc(Freq)) %>%
+  slice(1:20) %>% mutate(Metodo = "Simulado 15%")
+  
+  
+  # --- Unir tablas y graficar ---
+tabla_frecuencia_combinada <- bind_rows(tabla_frecuencia_clasico, tabla_frecuencia_strat50, tabla_frecuencia_sim15)
+
+library(ggplot2)
+svg("Barplot_Top20_Genes_Bootstrap_Comparado.svg", width = 10, height = 8)
+ggplot(tabla_frecuencia_combinada, aes(x = reorder(gene, Freq), y = Freq, fill = Metodo)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top 20 Genes por Frecuencia en Bootstrapping",
+       x = "Gene",
+       y = "Frecuencia",
+       fill = "Método") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+# B) COMPARACIÓN DE COEFICIENTES ENTRE MODELOS (DOTPLOT O BARRAS)
+
+# Función para extraer top genes upregulados
+obtener_top_up <- function(modelo, n = 10) {
+  coefs <- coef(modelo)
+  df <- as.data.frame(as.matrix(coefs))
+  df$Gene <- rownames(df)
+  colnames(df)[1] <- "Coef"
+  df <- df %>%
+    filter(Gene != "(Intercept)", Coef > 0) %>%
+    arrange(desc(Coef)) %>%
+    slice(1:n)
+  return(df)
+}
+
+# Obtener top genes de cada modelo
+up_elastic <- obtener_top_up(modelo_info_elastic$modelo, 10) %>% mutate(Modelo = "Elastic Net")
+up_lasso10 <- obtener_top_up(modelo_info_lasso10$modelo, 10) %>% mutate(Modelo = "Lasso 10")
+up_lasso15 <- obtener_top_up(modelo_info_lasso15$modelo, 10) %>% mutate(Modelo = "Lasso 15")
+up_lasso_auto <- obtener_top_up(modelo_info_lasso_auto$modelo, 10) %>% mutate(Modelo = "Lasso Auto")
+
+# Unir todos
+df_dotplot <- bind_rows(up_elastic, up_lasso10, up_lasso15, up_lasso_auto)
+
+# Dotplot comparativo
+svg("Dotplot_Comparacion_TopGenes.svg", width = 10, height = 6)
+ggplot(df_dotplot, aes(x = Gene, y = Coef, color = Modelo)) +
+  geom_point(size = 3, position = position_dodge(width = 0.5)) +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Comparación de Coeficientes de Genes (Top 10 por Modelo)",
+       x = "Gene",
+       y = "Coeficiente",
+       color = "Modelo") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+# Función alternativa para encontrar lambda que seleccione al menos N genes
+buscar_lambda_con_genes <- function(X, y, alpha = 0.5, n_genes_deseados = 10) {
+  lambda_seq <- exp(seq(log(1e-5), log(1), length.out = 100))
+  for (lambda_val in lambda_seq) {
+    modelo <- glmnet(X, y, family = "binomial", alpha = alpha, lambda = lambda_val)
+    genes <- rownames(coef(modelo))[coef(modelo)[,1] != 0][-1]
+    if (length(genes) >= n_genes_deseados) {
+      return(list(modelo = modelo, lambda = lambda_val, genes = genes))
+    }
+  }
+  return(NULL)
+}
+
+
+# 1. Unir genes relevantes
+genes_unicos <- unique(c(
+  modelo_info_elastic$genes,
+  modelo_info_lasso10$genes,
+  modelo_info_lasso15$genes,
+  modelo_info_lasso_auto$genes,
+  genes_bootstraps,
+  genes_bootstraps_strat,
+  genes_bootstraps_stratsim15
+))
+
+# 2. Extraer datos de expresión
+datos_expr <- cbind(datos2["Grupo"], datos2[, genes_unicos])
+
+# 3. Reorganizar y calcular métricas
+library(dplyr)
+library(tidyr)
+df_dot <- datos_expr %>%
+  pivot_longer(-Grupo, names_to = "Gene", values_to = "Expression") %>%
+  group_by(Grupo, Gene) %>%
+  summarise(
+    AvgExpr = mean(Expression, na.rm = TRUE),
+    PercentExpr = mean(Expression > 0, na.rm = TRUE) * 100,
+    .groups = "drop"
+  )
+
+# 4. Dotplot estilo Seurat
+library(ggplot2)
+svg("Dotplot_Expr_Metastasis_vs_NoMetastasis.svg", width = 10, height = 6)
+ggplot(df_dot, aes(x = Gene, y = Grupo)) +
+  geom_point(aes(size = PercentExpr, color = AvgExpr)) +
+  scale_color_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0) +
+  scale_size(range = c(1, 7)) +
+  coord_flip() +
+  theme_minimal(base_size = 13) +
+  labs(title = "Dotplot de Expresión Promedio por Grupo",
+       x = "Genes", y = "Grupo",
+       size = "% Expresado", color = "Expresión Promedio") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+# 1. Unir todos los genes de los modelos
+genes_metodos_df <- tibble(
+  Gene = c(
+    modelo_info_elastic$genes,
+    modelo_info_lasso10$genes,
+    modelo_info_lasso15$genes,
+    modelo_info_lasso_auto$genes,
+    genes_bootstraps,
+    genes_bootstraps_strat,
+    genes_bootstraps_stratsim15
+  ),
+  Metodo = rep(c(
+    rep("Elastic Net", length(modelo_info_elastic$genes)),
+    rep("Lasso 10", length(modelo_info_lasso10$genes)),
+    rep("Lasso 15", length(modelo_info_lasso15$genes)),
+    rep("Lasso Auto", length(modelo_info_lasso_auto$genes)),
+    rep("Bootstrap", length(genes_bootstraps)),
+    rep("Estratificado 50%", length(genes_bootstraps_strat)),
+    rep("Simulado 15%", length(genes_bootstraps_stratsim15))
+  ))
+)
+
+# 2. Calcular frecuencia
+frecuencia_gene_metodo <- genes_metodos_df %>%
+  group_by(Gene, Metodo) %>%
+  summarise(Frecuencia = n(), .groups = "drop")
+
+# 3. Crear dotplot estilo Seurat
+library(ggplot2)
+svg("Dotplot_Frecuencia_Genes_Metodos.svg", width = 8, height = 30)
+ggplot(frecuencia_gene_metodo, aes(x = Gene, y = Metodo)) +
+  geom_point(aes(size = Frecuencia, color = Frecuencia)) +
+  scale_size_continuous(range = c(2, 8)) +
+  scale_color_gradient(low = "lightblue", high = "darkred") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Frecuencia de Genes por Método de Selección",
+    x = "Genes",
+    y = "Método",
+    size = "Frecuencia",
+    color = "Frecuencia"
+  ) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+# Paso 1: Calcular la frecuencia de genes en Simulado 15%
+tabla_sim15 <- as.data.frame(table(genes_bootstraps_stratsim15)) %>%
+  rename(Gene = genes_bootstraps_stratsim15, Frecuencia = Freq)
+
+# Paso 2: Filtrar genes con frecuencia > 40% (más de 20 veces)
+genes_top_sim15 <- tabla_sim15 %>%
+  filter(Frecuencia >= 21) %>%
+  pull(Gene)
+
+# Paso 3: Armar tabla de frecuencia combinada solo con esos genes
+genes_metodos_df_filtrado <- tibble(
+  Gene = c(
+    modelo_info_elastic$genes,
+    modelo_info_lasso10$genes,
+    modelo_info_lasso15$genes,
+    modelo_info_lasso_auto$genes,
+    genes_bootstraps,
+    genes_bootstraps_strat,
+    genes_bootstraps_stratsim15
+  ),
+  Metodo = rep(c(
+    rep("Elastic Net", length(modelo_info_elastic$genes)),
+    rep("Lasso 10", length(modelo_info_lasso10$genes)),
+    rep("Lasso 15", length(modelo_info_lasso15$genes)),
+    rep("Lasso Auto", length(modelo_info_lasso_auto$genes)),
+    rep("Bootstrap", length(genes_bootstraps)),
+    rep("Estratificado 50%", length(genes_bootstraps_strat)),
+    rep("Simulado 15%", length(genes_bootstraps_stratsim15))
+  ))
+) %>% filter(Gene %in% genes_top_sim15)
+
+# Paso 4: Calcular frecuencia por método
+frecuencia_gene_metodo_filtrada <- genes_metodos_df_filtrado %>%
+  group_by(Gene, Metodo) %>%
+  summarise(Frecuencia = n(), .groups = "drop")
+
+# Paso 5: Dotplot final
+library(ggplot2)
+svg("Dotplot_Frecuencia_TopGenes_StratSim15.svg", width = 10, height = 20)
+ggplot(frecuencia_gene_metodo_filtrada, aes(x = Gene, y = Metodo)) +
+  geom_point(aes(size = Frecuencia, color = Frecuencia)) +
+  scale_size_continuous(range = c(2, 8)) +
+  scale_color_gradient(low = "skyblue", high = "darkred") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Frecuencia de Genes Seleccionados (≥40% en Simulado 15%)",
+    x = "Gene",
+    y = "Método",
+    size = "Frecuencia",
+    color = "Frecuencia"
+  ) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+## top20 bootstraping classic
+
+library(dplyr)
+library(ggplot2)
+
+# Paso 1: Obtener tabla de frecuencia de genes del bootstrapping clásico
+tabla_top20_clasico <- as.data.frame(table(genes_bootstraps)) %>%
+  rename(Gene = genes_bootstraps, Frecuencia = Freq) %>%
+  arrange(desc(Frecuencia)) %>%
+  slice(1:20)
+
+top20_genes <- tabla_top20_clasico$Gene  # vector de genes a comparar
+
+# Paso 2: Armar tabla combinada con todos los métodos
+genes_metodos_df <- tibble(
+  Gene = c(
+    modelo_info_elastic$genes,
+    modelo_info_lasso10$genes,
+    modelo_info_lasso15$genes,
+    modelo_info_lasso_auto$genes,
+    genes_bootstraps,
+    genes_bootstraps_strat,
+    genes_bootstraps_stratsim15
+  ),
+  Metodo = rep(c(
+    rep("Elastic Net", length(modelo_info_elastic$genes)),
+    rep("Lasso 10", length(modelo_info_lasso10$genes)),
+    rep("Lasso 15", length(modelo_info_lasso15$genes)),
+    rep("Lasso Auto", length(modelo_info_lasso_auto$genes)),
+    rep("Bootstrap", length(genes_bootstraps)),
+    rep("Estratificado 50%", length(genes_bootstraps_strat)),
+    rep("Simulado 15%", length(genes_bootstraps_stratsim15))
+  ))
+) %>% filter(Gene %in% top20_genes)
+
+# Paso 3: Calcular frecuencia por método
+frecuencia_gene_metodo <- genes_metodos_df %>%
+  group_by(Gene, Metodo) %>%
+  summarise(Frecuencia = n(), .groups = "drop")
+
+# Paso 4: Crear dotplot
+svg("Dotplot_Top20Genes_BootstrapClasico_Comparado.svg", width = 10, height = 6)
+ggplot(frecuencia_gene_metodo, aes(x = Gene, y = Metodo)) +
+  geom_point(aes(size = Frecuencia, color = Frecuencia)) +
+  scale_size_continuous(range = c(2, 8)) +
+  scale_color_gradient(low = "skyblue", high = "darkred") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Top 20 Genes del Bootstrap Clásico en Todos los Métodos",
+    x = "Gene",
+    y = "Método",
+    size = "Frecuencia",
+    color = "Frecuencia"
+  ) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+       ############################################
+       
+       
+       # 1. Crear matriz con expresión (X_final ya la tienes), y vector de clases
+X_df <- as.data.frame(X_final)
+X_df$Grupo <- datos2$Grupo
+
+# 2. Calcular medias por grupo
+medias_por_grupo <- X_df %>%
+  group_by(Grupo) %>%
+  summarise(across(where(is.numeric), mean, na.rm = TRUE), .groups = "drop")
+
+# 3. Extraer y calcular diferencia M - NM
+media_M <- medias_por_grupo %>% filter(Grupo == "M") %>% select(-Grupo)
+media_NM <- medias_por_grupo %>% filter(Grupo == "NM") %>% select(-Grupo)
+
+diferencias <- as.numeric(media_M - media_NM)
+genes <- colnames(media_M)
+
+# 4. Tabla ordenada por diferencia
+tabla_dif <- data.frame(Gene = genes, Diferencia = diferencias) %>%
+  arrange(desc(Diferencia)) %>%
+  slice(1:10)
+
+print(tabla_dif)
+
+
+svg("Top10_Upregulated_Metastasis.svg", width = 8, height = 5)
+ggplot(tabla_dif, aes(x = reorder(Gene, Diferencia), y = Diferencia)) +
+  geom_bar(stat = "identity", fill = "darkred") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Top 10 Genes Sobreexpresados en Metástasis (M)",
+       x = "Gene",
+       y = "Diferencia de Media (M - NM)") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+# Supongamos que ya tienes:
+# tabla_dif$Gene con los top 10 genes sobreexpresados
+
+# Función auxiliar para contar frecuencia relativa
+calcular_frecuencia <- function(genes_objetivo, lista_boot, nombre_metodo) {
+  tabla <- table(factor(lista_boot, levels = genes_objetivo))
+  freq <- as.numeric(tabla)
+  tibble(Gene = genes_objetivo,
+         Freq = freq,
+         Metodo = nombre_metodo,
+         Porcentaje = round(freq / length(resultados_bootstrap) * 100, 1))  # si hiciste 50 bootstraps
+}
+
+# Unir los resultados
+frecuencia_comparada <- bind_rows(
+  calcular_frecuencia(tabla_dif$Gene, genes_bootstraps, "Clásico"),
+  calcular_frecuencia(tabla_dif$Gene, genes_bootstraps_strat, "Estratificado 50%"),
+  calcular_frecuencia(tabla_dif$Gene, genes_bootstraps_stratsim15, "Simulado 15%")
+)
+
+# Ver resultados
+print(frecuencia_comparada)
+
+#print(frecuencia_comparada)
+# A tibble: 30 × 4
+#    Gene    Freq Metodo  Porcentaje
+#    <chr>  <dbl> <chr>        <dbl>
+#  1 COL1A1    26 Clásico         52
+#  2 SPARC     48 Clásico         96
+#  3 COL1A2    45 Clásico         90
+#  4 FN1        5 Clásico         10
+#  5 TPM1      13 Clásico         26
+#  6 LGALS1     5 Clásico         10
+#  7 HSPA1A    27 Clásico         54
+#  8 TIMP1     24 Clásico         48
+#  9 MYH9       4 Clásico          8
+# 10 PFN1      13 Clásico         26
+
+
+
+# ===============================
+# Preparar vectores con genes de cada modelo
+# ===============================
+
+genes_elastic <- modelo_info_elastic$genes
+genes_lasso10 <- modelo_info_lasso10$genes
+genes_lasso15 <- modelo_info_lasso15$genes
+genes_lasso_auto <- modelo_info_lasso_auto$genes
+
+# ===============================
+# Usar los mismos genes objetivo del top 10 en metástasis
+# ===============================
+genes_top10 <- tabla_dif$Gene
+
+# ===============================
+# Función para contar frecuencia de aparición
+# ===============================
+contar_seleccion <- function(genes_objetivo, genes_modelo, nombre_modelo) {
+  tibble(
+    Gene = genes_objetivo,
+    Freq = as.integer(genes_objetivo %in% genes_modelo),
+    Metodo = nombre_modelo
+  )
+}
+
+# ===============================
+# Parte bootstrap: ya definida antes
+# ===============================
+frecuencia_bootstrap <- bind_rows(
+  calcular_frecuencia(genes_top10, genes_bootstraps, "Bootstrap clásico"),
+  calcular_frecuencia(genes_top10, genes_bootstraps_strat, "Bootstrap estrat. 50%"),
+  calcular_frecuencia(genes_top10, genes_bootstraps_stratsim15, "Bootstrap sim. 15%")
+)
+
+# ===============================
+# Parte Lasso y Elastic Net
+# ===============================
+frecuencia_lasso <- bind_rows(
+  contar_seleccion(genes_top10, genes_elastic, "Elastic Net"),
+  contar_seleccion(genes_top10, genes_lasso10, "Lasso 10"),
+  contar_seleccion(genes_top10, genes_lasso15, "Lasso 15"),
+  contar_seleccion(genes_top10, genes_lasso_auto, "Lasso Auto")
+)
+
+# ===============================
+# Unir todo
+# ===============================
+frecuencia_total <- bind_rows(frecuencia_bootstrap, frecuencia_lasso)
+
+# ===============================
+# Gráfico de barras combinado
+# ===============================
+library(ggplot2)
+svg("Frecuencia_Top10_Genes_TodosModelos.svg", width = 10, height = 6)
+ggplot(frecuencia_total, aes(x = Gene, y = Freq, fill = Metodo)) +
+  geom_bar(stat = "identity", position = position_dodge()) +
+  theme_minimal(base_size = 14) +
+  labs(title = "Frecuencia de selección de los Top 10 genes en metástasis",
+       y = "Frecuencia / Presencia", x = "Gen", fill = "Modelo") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+
+
+library(dplyr)
+library(ggplot2)
+
+# Paso 1. Seleccionar los 10 genes más sobreexpresados según bootstrapping clásico
+top_genes_up_bootstrap <- tabla_frecuencia_clasico %>% 
+  arrange(desc(Freq)) %>%
+  slice(1:10) %>%
+  pull(gene)
+
+# Paso 2. Función para calcular Risk Score dado un conjunto de genes y coeficientes
+calcular_risk_score <- function(genes, coeficientes, datos_expr) {
+  X_sub <- datos_expr[, genes, drop = FALSE]
+  score <- as.vector(X_sub %*% coeficientes)
+  return(score)
+}
+
+# Paso 3. Función para obtener coeficientes promedio para los genes en bootstrapping
+obtener_coef_promedio <- function(genes_pool, resultados_bootstrap) {
+  coef_acum <- matrix(NA, nrow = length(genes_pool), ncol = 0)
+  rownames(coef_acum) <- genes_pool
+  
+  for (res in resultados_bootstrap) {
+    if (!is.null(res$genes) && !all(is.na(res$genes)) && !is.null(res$coeficientes)) {
+      genes_validos <- intersect(genes_pool, res$genes)
+      idx <- match(genes_validos, res$genes)
+      if (length(genes_validos) > 0 && !all(is.na(idx))) {
+        coefs <- rep(0, length(genes_pool))
+        names(coefs) <- genes_pool
+        coefs[genes_validos] <- res$coeficientes[idx]
+        coef_acum <- cbind(coef_acum, coefs)
+      }
+    }
+  }
+  
+  if (ncol(coef_acum) == 0) {
+    return(setNames(rep(0, length(genes_pool)), genes_pool))
+  }
+  
+  coef_mean <- rowMeans(coef_acum, na.rm = TRUE)
+  names(coef_mean) <- genes_pool
+  return(coef_mean)
+}
+
+# Paso 4. Obtener coeficientes promedios para los genes en cada tipo de bootstrap
+
+
+coef_clasico     <- obtener_coef_promedio(top_genes_up_bootstrap, resultados_bootstrap)
+coef_strat       <- obtener_coef_promedio(top_genes_up_bootstrap, resultados_bootstrap_estratificado)
+coef_simulado15  <- obtener_coef_promedio(top_genes_up_bootstrap, resultados_bootstrap_sim15)
+
+X_full <- as.matrix(datos2 %>% select(-Patient, -Grupo))
+
+scores_clasico <- calcular_risk_score(top_genes_up_bootstrap, coef_clasico, X_full)
+scores_strat   <- calcular_risk_score(top_genes_up_bootstrap, coef_strat, X_full)
+scores_sim15   <- calcular_risk_score(top_genes_up_bootstrap, coef_simulado15, X_full)
+
+
+# Paso 6. Unir todos en un data frame
+df_scores <- data.frame(
+  Sample = datos2$Patient,
+  Grupo = datos2$Grupo,
+  Clasico = scores_clasico,
+  Estratificado50 = scores_strat,
+  Simulado15 = scores_sim15
+) %>%
+  tidyr::pivot_longer(cols = c(Clasico, Estratificado50, Simulado15),
+                      names_to = "Metodo",
+                      values_to = "Score")
+
+# Paso 7. Violin plot
+svg("ViolinPlot_Score_Top10_Upregulated_Genes.svg", width = 9, height = 6)
+ggplot(df_scores, aes(x = Metodo, y = Score, fill = Grupo)) +
+  geom_violin(trim = FALSE, scale = "width") +
+  geom_boxplot(width = 0.15, outlier.shape = NA, position = position_dodge(width = 0.75)) +
+  theme_minimal(base_size = 14) +
+  labs(title = "Violin plot de Scores Predichos por Método (Top 10 Genes ↑M)",
+       x = "Método",
+       y = "Score") +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+# ===============================
+# RE-EJECUCIÓN COMPLETA DEL BOOTSTRAPPING Y CÁLCULO DE SCORES PARA LOS 3 MÉTODOS
+# ===============================
+# Se realicen 3 tipos de bootstrapping: clásico (50%), simulado 15%, y simulado 25%.
+# Se fuerce la selección de al menos 10 genes en cada iteración.
+# Se calculen los coeficientes promedio por método.
+# Se obtenga el predicted score para cada muestra con los genes más frecuentes del boot clásico.
+# Se genere un violin plot comparativo con los 3 métodos.
+
+# 1. Cargar datos originales de nCounter
+library(dplyr)
+datos2 <- readxl::read_xlsx("tus_datos_ncounterHNSCC_2025.xlsx")
+datos2$Grupo <- as.factor(datos2$Grupo)
+
+# 2. Crear matrices de expresión y etiquetas
+X_full <- as.matrix(datos2 %>% select(-Patient, -Grupo))
+y_full <- ifelse(datos2$Grupo == "M", 1, 0)
+
+# 3. Función para buscar lambda que seleccione al menos N genes
+buscar_lambda_con_genes <- function(X, y, alpha = 0.5, n_genes_deseados = 10) {
+  lambda_seq <- exp(seq(log(1e-5), log(1), length.out = 100))
+  for (lambda_val in lambda_seq) {
+    modelo <- glmnet::glmnet(X, y, family = "binomial", alpha = alpha, lambda = lambda_val)
+    genes <- rownames(coef(modelo))[coef(modelo)[,1] != 0][-1]
+    if (length(genes) >= n_genes_deseados) {
+      return(list(modelo = modelo, lambda = lambda_val, genes = genes, coeficientes = coef(modelo)[genes, 1]))
+    }
+  }
+  return(NULL)
+}
+
+# 4. Función general de bootstrapping
+bootstrap_model <- function(datos, prop_M = 0.5, n_genes_deseados = 10) {
+  idx_M <- which(datos$Grupo == "M")
+  idx_NM <- which(datos$Grupo == "NM")
+  
+  n_M <- round(nrow(datos) * prop_M)
+  n_NM <- nrow(datos) - n_M
+
+  idx_boot <- c(
+    sample(idx_M, n_M, replace = TRUE),
+    sample(idx_NM, n_NM, replace = TRUE)
+  )
+  datos_boot <- datos[idx_boot, ]
+  X <- as.matrix(datos_boot %>% select(-Patient, -Grupo))
+  y <- ifelse(datos_boot$Grupo == "M", 1, 0)
+
+  res <- buscar_lambda_con_genes(X, y, alpha = 0.5, n_genes_deseados = n_genes_deseados)
+  return(list(genes = res$genes, coeficientes = res$coeficientes, indices = idx_boot))
+}
+
+# 5. Ejecutar bootstrapping para cada método
+set.seed(123)
+n_boot <- 50
+
+# Clásico 50:50
+resultados_bootstrap <- lapply(1:n_boot, function(i) bootstrap_model(datos2, prop_M = 0.5))
+
+# Estratificado simulado 15%
+resultados_bootstrap_sim15 <- lapply(1:n_boot, function(i) bootstrap_model(datos2, prop_M = 0.15))
+
+# Estratificado simulado 25%
+resultados_bootstrap_sim25 <- lapply(1:n_boot, function(i) bootstrap_model(datos2, prop_M = 0.25))
+
+# 6. Función para obtener coeficientes promedios
+obtener_coef_promedio <- function(genes_objetivo, lista_bootstrap) {
+  coefs <- setNames(rep(0, length(genes_objetivo)), genes_objetivo)
+  for (res in lista_bootstrap) {
+    if (!is.null(res$genes)) {
+      genes_validos <- intersect(genes_objetivo, res$genes)
+      if (length(genes_validos) > 0) {
+        coefs[genes_validos] <- coefs[genes_validos] + res$coeficientes[match(genes_validos, res$genes)]
+      }
+    }
+  }
+  coefs / length(lista_bootstrap)
+}
+
+# 7. Top genes de método clásico
+genes_all <- unlist(lapply(resultados_bootstrap, function(x) x$genes))
+top_genes_up_bootstrap <- names(sort(table(genes_all), decreasing = TRUE))[1:10]
+
+# 8. Calcular Risk Scores
+calcular_risk_score <- function(genes, coefs, X) {
+  X_sub <- X[, genes, drop = FALSE]
+  as.vector(X_sub %*% coefs)
+}
+
+coef_bootstrap      <- obtener_coef_promedio(top_genes_up_bootstrap, resultados_bootstrap)
+coef_bootstrap15    <- obtener_coef_promedio(top_genes_up_bootstrap, resultados_bootstrap_sim15)
+coef_bootstrap25    <- obtener_coef_promedio(top_genes_up_bootstrap, resultados_bootstrap_sim25)
+
+scores_bootstrap    <- calcular_risk_score(top_genes_up_bootstrap, coef_bootstrap, X_full)
+scores_bootstrap15  <- calcular_risk_score(top_genes_up_bootstrap, coef_bootstrap15, X_full)
+scores_bootstrap25  <- calcular_risk_score(top_genes_up_bootstrap, coef_bootstrap25, X_full)
+
+# 9. Graficar violin plots
+library(ggplot2)
+library(ggpubr)
+
+# Data frame para gráfica
+df_violin <- data.frame(
+  Grupo = rep(datos2$Grupo, 3),
+  Metodo = rep(c("Clásico", "Simulado 15%", "Simulado 25%"), each = nrow(datos2)),
+  Score = c(scores_bootstrap, scores_bootstrap15, scores_bootstrap25)
+)
+
+svg("ViolinPlot_RiskScores_Bootstrap_Todos.svg", width = 10, height = 5)
+ggplot(df_violin, aes(x = Grupo, y = Score, fill = Grupo)) +
+  geom_violin(trim = FALSE, alpha = 0.5) +
+  geom_boxplot(width = 0.15, outlier.size = 0.5, color = "black", alpha = 0.9) +
+  geom_jitter(width = 0.1, size = 0.8, alpha = 0.4) +
+  stat_compare_means(method = "wilcox.test", label = "p.signif", label.y = max(df_violin$Score) * 1.05) +
+  facet_wrap(~Metodo) +
+  scale_fill_manual(values = c("NM" = "#5DAE8B", "M" = "#F17C6C")) +
+  labs(title = "Predicted Risk Scores by Bootstrapping Strategy",
+       y = "Predicted Score", x = "") +
+  theme_minimal(base_size = 14) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(face = "bold", size = 13),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+dev.off()
+
+# 10. Barplot comparación de frecuencia de genes
+library(tibble)
+library(forcats)
+
+frecuencia_clasico <- sort(table(unlist(lapply(resultados_bootstrap, function(x) x$genes))), decreasing = TRUE)
+frecuencia_sim15 <- sort(table(unlist(lapply(resultados_bootstrap_sim15, function(x) x$genes))), decreasing = TRUE)
+frecuencia_sim25 <- sort(table(unlist(lapply(resultados_bootstrap_sim25, function(x) x$genes))), decreasing = TRUE)
+
+genes_union <- union(names(frecuencia_clasico), union(names(frecuencia_sim15), names(frecuencia_sim25)))
+
+tabla_frecuencias <- tibble(
+  Gene = genes_union,
+  Clásico = as.numeric(frecuencia_clasico[genes_union]),
+  Sim_15 = as.numeric(frecuencia_sim15[genes_union]),
+  Sim_25 = as.numeric(frecuencia_sim25[genes_union])
+) %>% tidyr::pivot_longer(cols = -Gene, names_to = "Método", values_to = "Frecuencia") %>%
+  mutate(Frecuencia = ifelse(is.na(Frecuencia), 0, Frecuencia))
+
+svg("Barplot_Frecuencia_Genes_Bootstraps.svg", width = 10, height = 6)
+ggplot(tabla_frecuencias %>% filter(Gene %in% top_genes_up_bootstrap),
+       aes(x = fct_reorder(Gene, Frecuencia), y = Frecuencia, fill = Método)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +
+  coord_flip() +
+  labs(title = "Frecuencia de Selección de Genes (Top10 Clásico)", x = "Gen", y = "Frecuencia") +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("Clásico" = "#377EB8", "Sim_15" = "#4DAF4A", "Sim_25" = "#E41A1C")) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+# 10. Barplot comparación de frecuencia de genes con regulación
+library(tibble)
+library(forcats)
+
+frecuencia_clasico <- sort(table(unlist(lapply(resultados_bootstrap, function(x) x$genes))), decreasing = TRUE)
+frecuencia_sim15 <- sort(table(unlist(lapply(resultados_bootstrap_sim15, function(x) x$genes))), decreasing = TRUE)
+frecuencia_sim25 <- sort(table(unlist(lapply(resultados_bootstrap_sim25, function(x) x$genes))), decreasing = TRUE)
+
+genes_union <- union(names(frecuencia_clasico), union(names(frecuencia_sim15), names(frecuencia_sim25)))
+
+tabla_frecuencias <- tibble(
+  Gene = genes_union,
+  Clásico = as.numeric(frecuencia_clasico[genes_union]),
+  Sim_15 = as.numeric(frecuencia_sim15[genes_union]),
+  Sim_25 = as.numeric(frecuencia_sim25[genes_union])
+) %>% tidyr::pivot_longer(cols = -Gene, names_to = "Método", values_to = "Frecuencia") %>%
+  mutate(Frecuencia = ifelse(is.na(Frecuencia), 0, Frecuencia))
+
+# 11. Agregar regulación de genes (diferencia de medias NM vs M)
+X_genes <- as.data.frame(X_full)
+X_genes$Grupo <- datos2$Grupo
+
+exp_summary <- X_genes %>%
+  tidyr::pivot_longer(cols = -Grupo, names_to = "Gene", values_to = "Expresion") %>%
+  group_by(Gene, Grupo) %>%
+  summarise(Media = mean(Expresion, na.rm = TRUE), .groups = "drop") %>%
+  tidyr::pivot_wider(names_from = Grupo, values_from = Media) %>%
+  mutate(Regulacion = ifelse(M > NM, "Upregulated", "Downregulated"))
+
+# Merge con tabla
+tabla_frecuencias <- left_join(tabla_frecuencias, exp_summary, by = "Gene")
+
+svg("Barplot_Frecuencia_Genes_Bootstrap_Top20_Regulacion.svg", width = 11, height = 6)
+ggplot(tabla_frecuencias %>% filter(Gene %in% top_genes_up_bootstrap[1:20]),
+       aes(x = fct_reorder(Gene, Frecuencia), y = Frecuencia, fill = Método)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +
+  facet_wrap(~Regulacion, scales = "free_y") +
+  coord_flip() +
+  labs(title = "Frecuencia de Selección de Genes en Bootstrapping (Top20)",
+       x = "Gen", y = "Frecuencia") +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("Clásico" = "#377EB8", "Sim_15" = "#4DAF4A", "Sim_25" = "#E41A1C")) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+# ===============================
+# NUEVO: Barplot SOLO Top 20 del Bootstrapping Clásico   (By exprssion) 
+# Es decir, no se usa el coeficiente del modelo, sino el promedio de expresión directamente entre grupos M y NM.
+# ===============================
+library(ggplot2)
+library(forcats)
+
+# 1. Obtener top 20 genes del bootstrapping clásico
+frecuencia_clasico <- sort(table(unlist(lapply(resultados_bootstrap, function(x) x$genes))), decreasing = TRUE)
+top20_genes_clasico <- names(frecuencia_clasico)[1:20]
+df_top20_clasico <- data.frame(
+  Gene = top20_genes_clasico,
+  Frecuencia = as.numeric(frecuencia_clasico[top20_genes_clasico])
+)
+
+# 2. Obtener regulación de esos genes
+regulacion_top20 <- exp_summary %>%
+  filter(Gene %in% top20_genes_clasico) %>%
+  mutate(Regulacion = factor(Regulacion, levels = c("Upregulated", "Downregulated")))
+
+# 3. Merge frecuencia + regulación
+df_top20_clasico <- left_join(df_top20_clasico, regulacion_top20, by = "Gene")
+
+# 4. Crear barplot
+svg("Barplot_Top20_Clásico_Regulación.svg", width = 9, height = 6)
+ggplot(df_top20_clasico, aes(x = fct_reorder(Gene, Frecuencia), y = Frecuencia, fill = Regulacion)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  scale_fill_manual(values = c("Upregulated" = "#D73027", "Downregulated" = "#1A9850")) +
+  labs(title = "Top 20 Genes Más Frecuentes (Bootstrap Clásico)",
+       x = "Gen", y = "Frecuencia (veces seleccionado)", fill = "Regulación") +
+  theme_minimal(base_size = 14) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+dev.off()
+
+
+# ===============================
+# ===============================
+# RE-EJECUCIÓN COMPLETA DEL BOOTSTRAPPING Y CÁLCULO DE SCORES PARA LOS 3 MÉTODOS
+# Si quieres replicar lo de ayer exactamente, debes hacer esto:
+
+  #   Extraer los coeficientes promedio de los genes más frecuentes del bootstrapping clásico.
+# Asignar regulación:
+
+   #      Coef > 0 → "Upregulated"
+     #    Coef < 0 → "Downregulated"
+#      Coef = NA o no presente → "NoModel"
+# ===============================
+# ===============================
+
+# ==================================================
+# 1. Librerías
+# ==================================================
+library(glmnet)       # net
+library(pROC)         # ROC, AUC, Youden
+library(dplyr)        # manejo datos
+library(caret)        # muestreo
+library(TCGAbiolinks) # descarga TCGA
+library(survival)     # survival analysis
+library(survminer)    # gráficos KM
+library(boot)         # .632 correction
+library(readxl)
+# ==================================================
+# 2. Cargar datos propios
+# ==================================================
+datos <- read_xlsx("tus_datos_ncounterHNSCC_2025.xlsx")  # incluye 'Grupo' (M/NM) y 100 genes
+
+# ==================================================
+# 3. Función bootstrap modelado
+# ==================================================
+bootstrap_model <- function(data, indices) {
+  boot_data <- data[indices, ]
+  X_boot <- as.matrix(boot_data %>% select(-Grupo))
+  y_boot <- ifelse(boot_data$Grupo == "M", 1, 0)
+  
+  alpha_grid <- seq(0.1, 1, by = 0.1)
+  best_auc <- 0
+  best_alpha <- 0.5
+  
+  for (a in alpha_grid) {
+    cv_model_alpha <- cv.glmnet(X_boot, y_boot, family = "binomial", alpha = a, nfolds = 5)
+    auc_alpha <- max(cv_model_alpha$cvm)
+    if (auc_alpha > best_auc) {
+      best_auc <- auc_alpha
+      best_alpha <- a
+    }
+  }
+  
+  cv_model <- cv.glmnet(X_boot, y_boot, family = "binomial", alpha = best_alpha, nfolds = 5)
+  modelo_final <- glmnet(X_boot, y_boot, family = "binomial", alpha = best_alpha, lambda = cv_model$lambda.1se)
+  
+  probs_in <- predict(modelo_final, newx = X_boot, type = "response")
+  roc_in <- roc(response = y_boot, predictor = as.vector(probs_in))
+  auc_in <- auc(roc_in)
+  
+  oob_indices <- setdiff(1:nrow(data), unique(indices))
+  if (length(oob_indices) > 10) {
+    X_oob <- as.matrix(data[oob_indices, ] %>% select(-Grupo))
+    y_oob <- ifelse(data[oob_indices, ]$Grupo == "M", 1, 0)
+    probs_oob <- predict(modelo_final, newx = X_oob, type = "response")
+    roc_oob <- roc(response = y_oob, predictor = as.vector(probs_oob))
+    auc_oob <- auc(roc_oob)
+  } else {
+    auc_oob <- NA
+  }
+  
+  return(list(
+    modelo = modelo_final,
+    auc_in = auc_in,
+    auc_oob = auc_oob,
+    alpha = best_alpha,
+    genes = rownames(coef(modelo_final))[coef(modelo_final)[,1] != 0][-1]
+  ))
+}
+
+# ==================================================
+# 4. Bootstrapping interno
+# ==================================================
+n_bootstraps <- 50
+set.seed(123)
+
+resultados_bootstrap <- vector("list", n_bootstraps)
+
+for (i in 1:n_bootstraps) {
+  cat("Bootstrap", i, "\n")
+  indices_bootstrap <- sample(1:nrow(datos), replace = TRUE)
+  resultados_bootstrap[[i]] <- bootstrap_model(datos, indices_bootstrap)
+}
+
+
+# Bootstrap 1 
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# Bootstrap 2 
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# ....
+# Bootstrap 49 
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# Bootstrap 50 
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# Setting levels: control = 0, case = 1
+# Setting direction: controls < cases
+# There were 50 or more warnings (use warnings() to see the first 50)
+
+
+
+# 1. Extraer todos los genes seleccionados en cada bootstrap
+genes_bootstrap_list <- lapply(resultados_bootstrap, function(x) x$genes)
+
+# 2. Aplanar a un solo vector
+todos_los_genes <- unlist(genes_bootstrap_list)
+
+# 3. Contar frecuencia
+tabla_frecuencia_genes <- table(todos_los_genes)
+
+# 4. Convertir en dataframe
+df_frecuencia_genes <- as.data.frame(tabla_frecuencia_genes)
+colnames(df_frecuencia_genes) <- c("Gene", "Frequency")
+
+# 5. Ordenar descendente
+library(dplyr)
+df_frecuencia_genes <- df_frecuencia_genes %>%
+  arrange(desc(Frequency))
+
+# 6. Seleccionar Top 20
+top20_genes <- df_frecuencia_genes %>% slice_max(Frequency, n = 20)
+top15_genes <- df_frecuencia_genes %>% slice_max(Frequency, n = 15)
+# 7. Graficar
+library(ggplot2)
+
+ggplot(top20_genes, aes(x = reorder(Gene, Frequency), y = Frequency)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Top 20 Genes Más Frecuentes en Bootstrap",
+    x = "Gen",
+    y = "Frecuencia de Selección"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+  
+  
+  ggsave(
+  filename = "Top20GenesMásFrecuenteenBootstrap.svg",
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 300
+)
+
+ggplot(top15_genes, aes(x = reorder(Gene, Frequency), y = Frequency)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Top 15 Genes Más Frecuentes en Bootstrap",
+    x = "Gen",
+    y = "Frecuencia de Selección"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+  
+  
+  ggsave(
+  filename = "Top15GenesMásFrecuenteenBootstrap.svg",
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 300
+)
+
+
+top15_genes <- df_frecuencia_genes %>% slice_max(Frequency, n = 15)
+
+# 7. Graficar
+library(ggplot2)
+
+ggplot(top15_genes, aes(x = reorder(Gene, Frequency), y = Frequency)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Top 15 Genes Más Frecuentes en Bootstrap",
+    x = "Gen",
+    y = "Frecuencia de Selección"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+  
+  
+  ggsave(
+  filename = "Top15GenesMásFrecuenteenBootstrap.svg",
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 300
+)
+
+
+# Tabla de frecuencia de aparición de genes
+
+genes_bootstraps <- unlist(lapply(resultados_bootstrap, function(x) x$genes))
+
+tabla_bootstrap_frecuencia <- as.data.frame(table(genes_bootstraps))
+colnames(tabla_bootstrap_frecuencia) <- c("Gene", "Frequency")
+
+tabla_bootstrap_frecuencia <- tabla_bootstrap_frecuencia %>%
+  arrange(desc(Frequency))
+
+top15_genes_bootstrap <- tabla_bootstrap_frecuencia %>%
+  slice(1:15)
+
+# Agregar Upregulated/Downregulated
+top15_genes_bootstrap <- top15_genes_bootstrap %>%
+  left_join(df_coeficientes, by = c("Gene" = "Gene")) %>%
+  mutate(Regulation = ifelse(Coef > 0, "Upregulated", "Downregulated"))
+  
+missing_genes <- setdiff(top15_genes_bootstrap$Gene, df_coeficientes$Gene)
+genes_con_coef <- setdiff(top15_genes_bootstrap$Gene, missing_genes)
+top15_genes_bootstrap
+#       Gene Frequency          Coef    Regulation
+# 1     CD99        49  7.337639e-04   Upregulated
+# 2   TUBB2A        45 -8.187109e-05 Downregulated
+# 3    SPARC        44  8.593735e-06   Upregulated
+# 4    SNX12        42  2.389459e-04   Upregulated
+# 5    RNF11        38 -5.738879e-05 Downregulated
+# 6     VASP        38  1.318659e-04   Upregulated
+# 7   MBOAT2        37 -1.115303e-04 Downregulated
+# 8     RHOC        37  3.629151e-04   Upregulated
+# 9   COL1A2        35            NA          <NA>
+# 10 ALOX15B        33 -1.255355e-04 Downregulated
+# 11  STARD4        31  1.735120e-04   Upregulated
+# 12    AQP3        30 -8.305207e-07 Downregulated
+# 13  HSPA1A        29  2.863521e-06   Upregulated
+# 14  INSIG1        29  6.475766e-06   Upregulated
+# 15 PPP1R18        26            NA          <NA>
+
+
+missing_genes
+# [1] "COL1A2"  "PPP1R18"
+
+genes_con_coef
+
+#  [1] "CD99"    "TUBB2A"  "SPARC"   "SNX12"   "RNF11"   "VASP"    "MBOAT2" 
+#  [8] "RHOC"    "ALOX15B" "STARD4"  "AQP3"    "HSPA1A"  "INSIG1" 
+
+
+
+# Actualizar X_top15
+X_top15 <- X_final[, genes_con_coef]
+
+
+# Actualizar coeficientes
+coef_top15_ordered <- df_coeficientes %>%
+  filter(Gene %in% genes_con_coef) %>%
+  arrange(match(Gene, genes_con_coef)) %>%
+  pull(Coef)
+  
+###  Calcular el Predicted Score
+
+# Calcular RiskScore ## TOP15
+RiskScore <- X_top15 %*% coef_top15_ordered
+RiskScore <- as.vector(RiskScore)
+
+# Crear dataframe final
+df_risk <- data.frame(
+  PredictedScore = RiskScore,
+  Grupo = datos2$Grupo
+)
+df_risk ## 81patients
+
+library(ggplot2)
+library(ggpubr)
+
+ggplot(df_risk, aes(x = Grupo, y = PredictedScore, fill = Grupo)) +
+  geom_violin(trim = FALSE, alpha = 0.6) +
+  geom_boxplot(width = 0.1, outlier.shape = NA, alpha = 0.7) +
+  geom_jitter(width = 0.2, size = 1.5, color = "black", alpha = 0.6) +
+  stat_compare_means(method = "wilcox.test", label = "p.signif") +
+  scale_fill_manual(values = c("M" = "#E31009", "NM" = "#09E359")) +
+  theme_bw(base_size = 14) +
+  labs(
+    title = "Predicted Score (Top13 Stable Genes with Coefficients)",
+    x = "Group",
+    y = "Predicted Score"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    legend.position = "none"
+  )
+
+  
+  ggsave(
+  filename = "Violin_Top15_Bootstrap_13coef.svg",
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 300
+)
+
+
+      
+
+library(dplyr)
+library(ggplot2)
+
+# 1. Extraer genes de cada bootstrap
+genes_bootstrap_list <- lapply(resultados_bootstrap, function(x) x$genes)
+
+# 2. Unir todos
+todos_los_genes <- unlist(genes_bootstrap_list)
+
+# 3. Contar frecuencia
+tabla_frecuencia_genes <- table(todos_los_genes)
+df_frecuencia_genes <- as.data.frame(tabla_frecuencia_genes)
+colnames(df_frecuencia_genes) <- c("Gene", "Frequency")
+
+# 4. Crear dataframe de coeficientes
+df_coeficientes <- data.frame(
+  Gene = genes_finales,
+  Coef = coeficientes
+)
+
+# 5. Juntar frecuencia + coeficientes
+df_frecuencia_coef <- df_frecuencia_genes %>%
+  left_join(df_coeficientes, by = "Gene")
+
+# 6. Filtrar solo genes con coeficiente positivo (upregulated en riesgo)
+df_upregulated <- df_frecuencia_coef %>%
+  filter(Coef > 0)
+
+# 7. Seleccionar Top 10 de upregulated
+top10_upregulated <- df_upregulated %>%
+  arrange(desc(Frequency)) %>%
+  slice_max(Frequency, n = 10)
+
+# 8. Graficar
+
+svg("top10_upregulated.svg", width = 6, height = 5)
+ggplot(top10_upregulated, aes(x = reorder(Gene, Frequency), y = Frequency)) +
+  geom_bar(stat = "identity", fill = "firebrick") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Top 10 Genes Upregulated en Bootstrap",
+    x = "Gen",
+    y = "Frecuencia de Selección (Coef > 0)"
+  ) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+  dev.off()
+
+# Task	Meaning
+# Violin plot	Show the distribution of Risk Score by metastasis (M) vs non-metastasis (NM)
+# Boxplot inside	Show median and quartiles
+# Points (jitter)	Show individual samples
+# Wilcoxon test	Compare distributions statistically 
+# Bonferroni correction	Adjust for multiple comparisons
+# Publication-quality ggplot	Using clean theme, manual colors, and p-value display
+ 
+#  Based on df_risk, where you have:
+# Column	Content
+# RiskScore	Risk score per sample
+# Grupo	M or NM
+
+ # Load libraries
+library(ggplot2)
+library(ggpubr)  # for stat_compare_means
+
+# Rename for compatibility
+tab1 <- df_risk
+colnames(tab1) <- c("expression", "group")  # Rename to match your code
+
+svg("RiskScoreComparisonBetweenMetastasisGroup.svg", width = 6, height = 5)
+
+# Violin plot + Boxplot + Jitter + Wilcoxon
+ggplot(tab1, aes(x = group, y = expression, fill = group)) +
+  geom_violin(trim = FALSE, alpha = 0.6) +  # Violin plots
+  geom_boxplot(width = 0.1, outlier.shape = NA, alpha = 0.7) +  # Boxplot inside
+  geom_jitter(width = 0.2, size = 1.5, alpha = 0.8, color = "grey") +  # Points
+  scale_fill_manual(values = c("M" = "#E31009", "NM" = "#09E359")) +  # Manual colors
+  theme_bw() +
+  labs(
+    x = "Group",
+    y = "Risk Score",
+    title = "Risk Score Comparison Between Metastasis Groups"
+  ) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  stat_compare_means(
+    method = "wilcox.test",
+    label = "p.signif",
+    p.adjust.method = "bonferroni",
+    comparisons = list(c("M", "NM"))  # Compare metastasis vs no metastasis
+  )
+  dev.off()
+  
+  
+  ### Violin expression top10 more upregulated genes
+  
+library(ggplot2)
+library(ggpubr)
+library(dplyr)
+svg("top10_upregulated_vlnplot_pooledexpression.svg", width = 6, height = 5)
+# 1. Seleccionar los 10 genes más upregulated
+top10_genes <- top10_upregulated$Gene
+
+# 2. Sacar solo la expresión de esos genes
+X_top10 <- as.data.frame(X_final[, top10_genes])
+
+# 3. Sumar (o promediar) la expresión para cada paciente
+# Aquí usaré la MEDIA, pero podrías usar SUMA si quieres
+PooledExpression <- rowMeans(X_top10, na.rm = TRUE)
+
+# 4. Crear dataframe para plot
+df_pool <- data.frame(
+  PooledExpression = PooledExpression,
+  Grupo = datos2$Grupo
+)
+
+# 5. Rename columns para compatibilidad con tu ggplot
+tab1 <- df_pool
+colnames(tab1) <- c("expression", "group")
+
+# 6. Graficar
+ggplot(tab1, aes(x = group, y = expression, fill = group)) +
+  geom_violin(trim = FALSE, alpha = 0.6) +
+  geom_boxplot(width = 0.1, outlier.shape = NA, alpha = 0.7) +
+  geom_jitter(width = 0.2, size = 1.5, alpha = 0.8, color = "grey") +
+  scale_fill_manual(values = c("M" = "#E31009", "NM" = "#09E359")) +
+  theme_bw(base_size = 14) +
+  labs(
+    title = "Pooled Expression of Top10 Upregulated Genes",
+    x = "Group",
+    y = "Pooled Expression"
+  ) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  ) +
+  stat_compare_means(
+    method = "wilcox.test",
+    label = "p.signif",
+    p.adjust.method = "bonferroni",
+    comparisons = list(c("M", "NM"))
+  )
+
+dev.off()
+
+
+###################################
+
+# Lista de genes seleccionados por método (usa tus resultados reales)
+genes_bootstrap_clasico <- c("CD99", "TUBB2A", "SPARC", "SNX12", "RNF11", "VASP", "MBOAT2", "RHOC", "ALOX15B", "STARD4", "AQP3", "HSPA1A", "INSIG1")
+genes_strat_sim25 <- c("CD99", "STARD4", "COL1A2", "SPARC", "DDIT3")
+genes_elastic <- c("CD99", "STARD4", "SNX12", "VASP", "RHOC", "COL1A2", "INSIG1", "HSPA1A", "TGFB1I1", "COL1A1")
+genes_lasso <- c("ALOX15B", "AQP3", "CD99", "HSPA1A", "INSIG1", "MBOAT2", "OCIAD2", "RHOC", "RNF11", "SNX12", "SPARC", "STARD4", "TUBB2A", "VASP")
+
+# Unir todos los genes únicos
+todos_genes <- unique(c(genes_bootstrap_clasico, genes_strat_sim25, genes_elastic, genes_lasso))
+
+# Crear tabla
+df_modelos <- data.frame(
+  Gene = rep(todos_genes, 4),
+  Metodo = rep(c("Bootstrap Clásico", "Bootstrap Sim25", "Elastic Net", "Lasso"), each = length(todos_genes)),
+  Seleccionado = 0
+)
+
+# Marcar si fue seleccionado
+df_modelos$Seleccionado[df_modelos$Metodo == "Bootstrap Clásico" & df_modelos$Gene %in% genes_bootstrap_clasico] <- 1
+df_modelos$Seleccionado[df_modelos$Metodo == "Bootstrap Sim25" & df_modelos$Gene %in% genes_strat_sim25] <- 1
+df_modelos$Seleccionado[df_modelos$Metodo == "Elastic Net" & df_modelos$Gene %in% genes_elastic] <- 1
+df_modelos$Seleccionado[df_modelos$Metodo == "Lasso" & df_modelos$Gene %in% genes_lasso] <- 1
+
+
+# Supón que tienes modelo_info con los coeficientes globales
+df_coeficientes <- data.frame(
+  Gene = modelo_info$genes,
+  Coef = modelo_info$coeficientes
+)
+
+# Clasificar como Up/Down
+df_modelos <- df_modelos %>%
+  left_join(df_coeficientes, by = "Gene") %>%
+  mutate(Regulation = case_when(
+    is.na(Coef) ~ "NoModel",
+    Coef > 0 ~ "Upregulated",
+    Coef < 0 ~ "Downregulated"
+  ))
+  
+  
+  library(ggplot2)
+
+svg("Dotplot_Comparacion_Modelos.svg", width = 10, height = 8)
+
+ggplot(df_modelos %>% filter(Seleccionado == 1), aes(x = Metodo, y = Gene, color = Regulation)) +
+  geom_point(size = 4, alpha = 0.8) +
+  scale_color_manual(values = c(
+    "Upregulated" = "#E31009",
+    "Downregulated" = "#09E359",
+    "NoModel" = "grey60"
+  )) +
+  theme_bw(base_size = 14) +
+  labs(
+    title = "Comparación de Genes Seleccionados entre Modelos",
+    x = "Método",
+    y = "Gen",
+    color = "Regulación"
+  ) +
+  theme(
+    axis.text.y = element_text(face = "bold"),
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    legend.position = "top"
+  )
+
+dev.off()
+
+############################################################################################################
+# ==============================================================
+# ==================================================
+# ===============================
+##   15. Download TCGA-HNSC expression data
+# ===============================
+# Assuming your full data is loaded:
+X <- as.matrix(datos2 %>% select(-Patient, -Grupo))
+y <- ifelse(datos2$Grupo == "M", 1, 0)
+
+# Fit Elastic Net (alpha = 0.5)
+library(glmnet)
+set.seed(123)
+cv_elastic <- cv.glmnet(X, y, family = "binomial", alpha = 0.5)
+
+modelo_elastic <- glmnet(X, y, family = "binomial", alpha = 0.5, lambda = cv_elastic$lambda.min)
+
+# Extract non-zero coefficients (excluding intercept)
+coef_elastic <- coef(modelo_elastic)
+genes_elastic <- rownames(coef_elastic)[which(coef_elastic[,1] != 0)][-1]  # remove intercept
+coef_valores <- coef_elastic[genes_elastic, 1]
+
+# Create dataframe
+df_elastic <- data.frame(
+  Gene = genes_elastic,
+  Coef = coef_valores
+) %>% arrange(desc(abs(Coef)))
+
+# Show result
+print(df_elastic)
+
+print(df_elastic)
+           Gene          Coef
+# CD99       CD99  7.328716e-04
+# STARD4   STARD4  6.448140e-04
+# RHOC       RHOC  5.627567e-04
+# ALOX15B ALOX15B -4.295223e-04
+# SNX12     SNX12  3.299122e-04
+# MBOAT2   MBOAT2 -2.048203e-04
+# VASP       VASP  1.951346e-04
+# RNF11     RNF11 -1.343444e-04
+# LPIN1     LPIN1  1.240310e-04
+# TUBB2A   TUBB2A -9.966178e-05
+# DDIT3     DDIT3  6.022233e-05
+# PPP1R18 PPP1R18  5.594536e-05
+# TGFB1I1 TGFB1I1  3.776936e-05
+# OCIAD2   OCIAD2  3.523203e-05
+# RRAS       RRAS  3.028640e-05
+# FDPS       FDPS  2.707402e-05
+# ALDH1A3 ALDH1A3 -2.174589e-05
+# INSIG1   INSIG1  2.141725e-05
+# TUBB6     TUBB6  1.359335e-05
+# HSPA1A   HSPA1A  1.200994e-05
+# COL1A2   COL1A2  6.202566e-06
+# SPARC     SPARC  5.206929e-06
+# TIMP1     TIMP1  4.078804e-06
+# AQP3       AQP3 -2.585297e-06
+# ARPC1A   ARPC1A -1.537764e-06
+# TACSTD2 TACSTD2 -1.017291e-06
+# PFN1       PFN1  8.196664e-09
+
+print(df_elastic)
+#            Gene          Coef
+# VASP       VASP  1.951346e-04
+# TGFB1I1 TGFB1I1  3.776936e-05
+# SPARC     SPARC  5.206929e-06
+# SNX12     SNX12  3.299122e-04
+# RHOC       RHOC  5.627567e-04
+# INSIG1   INSIG1  2.141725e-05
+# HSPA1A   HSPA1A  1.200994e-05
+# DDIT3     DDIT3  6.022233e-05
+# COL1A2   COL1A2  6.202566e-06
+# CD99       CD99  7.328716e-04
+
+ Step 1: Install necessary packages
+
+# if (!requireNamespace("BiocManager", quietly = TRUE))
+#     install.packages("BiocManager")
+# BiocManager::install(c("TCGAbiolinks", "SummarizedExperiment"))
+
+library(TCGAbiolinks)
+library(SummarizedExperiment)
+library(dplyr)
+
+# Download TCGA-HNSC expression data
+# We will download normalized RNA-Seq counts (HTSeq - FPKM)
+
+# 1. Set query
+query_exp <- GDCquery(
+  project = "TCGA-HNSC",
+  data.category = "Transcriptome Profiling",
+  data.type = "Gene Expression Quantification",
+  workflow.type = "HTSeq - FPKM"
+)
+
+
+library(TCGAbiolinks)
+
+query_exp <- GDCquery(
+  project = "TCGA-HNSC",
+  data.category = "Transcriptome Profiling",
+  data.type = "Gene Expression Quantification",
+  workflow.type = "STAR - Counts"  # <-- valid option
+)
+
+# 2. Download data
+GDCdownload(query_exp)
+GDCdownload(query_exp)
+
+# 3. Prepare expression data
+tcga_exp <- GDCprepare(query_exp)  # Now tcga_exp will contain expression data from TCGA-HNSC.
+data_exp <- GDCprepare(query_exp)
+
+# Downloading data for project TCGA-HNSC
+# GDCdownload will download 566 files. A total of 2.395352858 GB
+# The total size of files is big. We will download files in chunks
+# Downloading chunk 1 of 3 (236 files, size = 998.784344 MB) as Wed_Apr_16_13_53_24_2025_0.tar.gz
+
+
+tcga_exp <- data_exp
+
+# Step 3: Extract expression matrix
+exp_matrix <- assay(data_exp)
+
+# Optional: Filter out low expression genes (CPM or raw count threshold)
+# For example: remove genes with 0 counts in >90% of samples
+filter_genes <- rowSums(exp_matrix > 0) >= (0.1 * ncol(exp_matrix))
+exp_matrix_filtered <- exp_matrix[filter_genes, ]
+
+# Step 4: Clinical metadata
+metadata <- colData(data_exp)
+
+# Step 5: Create labels for M / NM
+# We'll use metastasis from clinical_stage as a proxy
+group_labels <- ifelse(grepl("IV", metadata$ajcc_pathologic_stage, ignore.case = TRUE), "M", "NM")
+group_labels <- factor(group_labels, levels = c("NM", "M"))
+
+# Step 6: Final formatted data
+datos_tcga <- data.frame(t(exp_matrix_filtered))  # samples as rows
+datos_tcga$Grupo <- group_labels
+
+
+# Download clinical data (for metastasis info)
+
+library(TCGAbiolinks)
+library(TCGAbiolinks)
+
+# Paso 1: Consulta clínica válida con data.type correcto
+query_clin <- GDCquery(
+  project = "TCGA-HNSC",
+  data.category = "Clinical",
+  data.type = "Clinical Supplement"  # <- ¡ESTE es el correcto!
+)
+
+
+query_clin <- GDCquery(project = "TCGA-HNSC",
+                  data.category = "Clinical",
+                  data.format = "BCR XML",
+                  data.type = "Clinical Supplement")
+GDCdownload(query_clin)
+
+
+query_clin <- GDCquery(project = "TCGA-HNSC",
+                      data.category = "Clinical")
+   GDCdownload(query_clin)
+                      
+# Paso 2: Descargar los datos clínicos
+GDCdownload(query_clin)
+
+# Paso 3: Preparar la tabla tipo "patient"
+clinical_data <- GDCprepare_clinic(query_clin, clinical.info = "patient")
+
+# Paso 4: Mostrar y guardar
+head(clinical_data)
+write.csv(clinical_data, "TCGA_HNSC_clinical_data.csv", row.names = FALSE)
+
+# Mostrar tabla clínica
+head(clinical_data)
+
+# 2. Download
+GDCdownload(query_clin)
+
+# 3. Prepare
+tcga_clin <- GDCprepare_clinic(query_clin, clinical.info = "patient") # Now tcga_clin will contain clinical data like age, sex, metastasis status, etc.
+
+
+## Preprocess Expression Data: Clean Matrix
+
+# Extract the expression matrix
+exp_mat <- assay(tcga_exp)
+
+# Transpose to have patients in rows
+exp_mat_t <- t(exp_mat)
+
+# Clean sample barcodes (keep only primary tumors)
+rownames(exp_mat_t) <- substr(rownames(exp_mat_t), 1, 12)  # First 12 letters: patient barcode
+
+## Now, rows = patients, columns = genes.
+
+# Merge Clinical + Expression Data
+
+# Make sure patient IDs match
+common_patients <- intersect(rownames(exp_mat_t), tcga_clin$bcr_patient_barcode)
+
+# Subset
+exp_mat_t <- exp_mat_t[common_patients, ]
+tcga_clin_filtered <- tcga_clin %>% filter(bcr_patient_barcode %in% common_patients)
+
+# Final data: same patients ## Now you have expression + clinical data matched perfectly!
+
+
+### Filter to Oral Cavity Subset (If you want to restrict only to oral cavity tumors)
+
+# Filter for primary_site == "Oral Cavity" or similar (depends on TCGA coding)
+# Check column names first:
+colnames(tcga_clin_filtered)
+
+# Example filter (might vary a bit depending on data release)
+oral_patients <- tcga_clin_filtered %>%
+  filter(str_detect(primary_site, regex("Oral", ignore_case = TRUE))) %>%
+  pull(bcr_patient_barcode)
+
+# Keep only oral samples
+exp_mat_t <- exp_mat_t[oral_patients, ]
+tcga_clin_filtered <- tcga_clin_filtered %>% filter(bcr_patient_barcode %in% oral_patients)
+
+# Now you are working only with oral cavity patients.
+
+
+# Apply your Risk Score model on TCGA Samples!
+
+# This assumes:
+
+  #   You have your 15-17 genes
+
+    # You have your gene coefficients from the model
+
+# Prepare your gene list and coefficients:
+
+# Example:
+
+genes_finales <- c("ALOX15B", "AQP3", "CD99", "COL1A1", "COL1A2", "HSPA1A", 
+                   "INSIG1", "MBOAT2", "PDLIM7", "RHOC", "RNF11", "SNX12", 
+                   "SPARC", "TGFB1I1", "TPM1", "TUBB2A", "VASP")
+
+# coeficientes <- c(-3.85e-5, -1.83e-6, 5.01e-4, 1.33e-7, 4.45e-6, 3.41e-6,
+                   7.53e-6, -8.38e-5, 9.45e-6, 2.13e-4, -2.08e-5, 1.35e-4,
+                   4.63e-6, 2.32e-5, 1.43e-6, -4.74e-5, 6.13e-5)
+                   
+print(df_elastic)
+#            Gene          Coef
+# VASP       VASP  1.951346e-04
+# TGFB1I1 TGFB1I1  3.776936e-05
+# SPARC     SPARC  5.206929e-06
+# SNX12     SNX12  3.299122e-04
+# RHOC       RHOC  5.627567e-04
+# INSIG1   INSIG1  2.141725e-05
+# HSPA1A   HSPA1A  1.200994e-05
+# DDIT3     DDIT3  6.022233e-05
+# COL1A2   COL1A2  6.202566e-06
+# CD99       CD99  7.328716e-04
+
+genes_finales <- c("VASP", "TGFB1I1", "SPARC", "SNX12", "RHOC", "INSIG1", 
+                   "HSPA1A", "DDIT3", "COL1A2", "CD99")
+
+ coeficientes <- c(1.95e-4, 3.77e-5, 5.20e-6, 3.29e-4, 5.62e-4, 2.14e-5,
+                   1.20e-5, 6.02e-5, 6.20e-6, 7.32e-4)
+                                      
+
+#  Calculate Risk Score for TCGA samples:
+
+# Subset expression matrix to your model genes
+X_tcga <- exp_mat_t[, genes_finales]
+
+# Make sure values are numeric
+X_tcga <- apply(X_tcga, 2, as.numeric)
+
+# Compute Risk Score
+RiskScore_TCGA <- X_tcga %*% coeficientes
+RiskScore_TCGA <- as.vector(RiskScore_TCGA)
+
+# Create a dataframe
+tcga_risk_df <- data.frame(
+  PatientID = rownames(exp_mat_t),
+  RiskScore = RiskScore_TCGA
+)
+
+
+#  Now you have Risk Score calculated for each TCGA patient!
