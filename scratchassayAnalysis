@@ -1,0 +1,657 @@
+### genes actin_use
+ actin_use
+  [1] "ABI2"      "ABL1"      "ABL2"      "ABLIM1"    "ABLIM2"    "ABLIM3"    "ACACA"     "ACKR2"     "ACTA2"     "ACTB"      "ACTBL2"   
+ [12] "ACTG1"     "ACTG2"     "ACTL10"    "ACTN1"     "ACTN4"     "ACTR1A"    "ACTR1B"    "ACTR2"     "ACTR3"     "ACTR10"    "ADAM8"    
+ [23] "ADAM17"    "ADD1"      "AFAP1"     "AFAP1L1"   "AHNAK"     "AIF1L"     "AKAP13"    "ALDOA"     "AMOTL2"    "ANG"       "ANKRD26"  
+ [34] "ANLN"      "ANXA1"     "ANXA2"     "APBB3"     "APC2"      "APPL1"     "ARAP1"     "ARC"       "ARHGAP21"  "ARHGAP32"  "ARHGAP35" 
+ [45] "ARHGEF2"   "ARHGEF5"   "ARPC1A"    "ARPC1B"    "ARPC2"     "ARPC3"     "ARPC4"     "ARPC5"     "ARPC5L"    "ARSJ"      "ASAP1"    
+ [56] "ASB2"      "ATP12A"    "AUTS2"     "AVIL"      "AXL"       "BAG3"      "BCAR1"     "BIN3"      "BLOC1S6"   "BMF"       "CALB1"    
+ [67] "CALB2"     "CALD1"     "CAP1"      "CAPG"      "CARMIL1"   "CARMIL2"   "CCDC102A"  "CD2AP"     "CD274"     "CDC42BPA"  "CDC42BPB" 
+ [78] "CDC42EP3"  "CDC42EP4"  "CDH1"      "CENPQ"     "CFL1"      "CFL2"      "CGN"       "CGNL1"     "CIB2"      "CIT"       "CLUAP1"   
+ [89] "CNN2"      "CNN3"      "COBL"      "CORO1A"    "CORO1B"    "CORO1C"    "CORO2B"    "COTL1"     "CRK"       "CRMP1"     "CROCC"    
+[100] "CRYAB"     "CSNK1D"    "CSRP1"     "CTNNA1"    "CTTN"      "CTTNBP2NL" "CYBA"      "DAAM1"     "DAPK1"     "DAPK3"     "DBN1"     
+[111] "DBNL"      "DCTN2"     "DCTN3"     "DCTN4"     "DCTN5"     "DCTN6"     "DENND2A"   "DGKH"      "DHX9"      "DIAPH1"    "DIAPH2"   
+[122] "DIAPH3"    "DIXDC1"    "DNAJA3"    "DNAJC24"   "DNM2"      "DOCK5"     "DPYSL3"    "DST"       "DSTN"      "DUSP22"    "DYNLL2"   
+[133] "DYRK1A"    "EEF1A1"    "EFR3B"     "ENAH"      "EPB41"     "EPB41L2"   "ERC1"      "ESPN"      "EVL"       "EZR"       "FBLIM1"   
+[144] "FCHSD1"    "FER"       "FERMT2"    "FERMT3"    "FHDC1"     "FHL3"      "FHOD1"     "FHOD3"     "FILIP1L"   "FKBP15"    "FLII"     
+[155] "FLNA"      "FLNB"      "FLOT1"     "FLOT2"     "FMN1"      "FMN2"      "FSCN1"     "FYN"       "GBP2"      "GDPD2"     "GJB6"     
+[166] "GMFB"      "GNG12"     "GRHL3"     "GSN"       "H1F0"      "HAX1"      "HCLS1"     "HDAC4"     "HFE"       "HIP1"      "ILK"      
+[177] "INPP5D"    "INTS6"     "IQCG"      "IQGAP1"    "ITSN1"     "JUP"       "KANSL2"    "KAT2B"     "KEAP1"     "KIF9"      "KLHL2"    
+[188] "KLHL17"    "KNTC1"     "KPTN"      "KRT19"     "LPP"       "LPXN"      "LURAP1"    "LUZP1"     "MACF1"     "MAEA"      "MAP2"     
+[199] "MAP3K1"    "MAPK8"     "MARCKS"    "MARK2"     "MED28"     "MICAL1"    "MICAL2"    "MICALL2"   "MISP"      "MLPH"      "MPP4"     
+[210] "MPRIP"     "MSRB1"     "MST1R"     "MTPN"      "MTSS1"     "MTSS2"     "MYADM"     "MYH9"      "MYH10"     "MYH11"     "MYH14"    
+[221] "MYL6"      "MYL6B"     "MYL9"      "MYL12A"    "MYL12B"    "MYLK"      "MYLK3"     "MYLPF"     "MYO1B"     "MYO1C"     "MYO1D"    
+[232] "MYO1E"     "MYO1F"     "MYO3B"     "MYO5A"     "MYO5B"     "MYO5C"     "MYO6"      "MYO19"     "MYZAP"     "NCKAP1"    "NCOA5"    
+[243] "NDC1"      "NEB"       "NEBL"      "NEURL1B"   "NEXN"      "NF2"       "NOS1AP"    "NPFFR2"    "NPM3"      "NUP85"     "ONECUT2"  
+[254] "OPHN1"     "PAK1"      "PALLD"     "PARVA"     "PARVB"     "PAWR"      "PDCD6IP"   "PDLIM1"    "PDLIM2"    "PDLIM3"    "PDLIM4"   
+[265] "PDLIM5"    "PDLIM7"    "PDXP"      "PEAK1"     "PHLDB2"    "ROR1"      "RTKN"      "SCIN"      "SEPTIN2"   "SEPTIN7"   "SEPTIN9"  
+[276] "SHLD2"     "SHROOM1"   "SHROOM2"   "SHROOM3"   "SHROOM4"   "SIPA1L1"   "SIPA1L3"   "SLC2A1"    "SNAP25"    "SNCA"      "SNX9"     
+[287] "SPATA13"   "SPECC1"    "SRC"       "STK17B"    "STK38L"    "STOML2"    "STX1A"     "SVIL"      "SWAP70"    "SYNE1"     "SYNPO"    
+[298] "SYNPO2"    "SYNPO2L"   "TAF5"      "TAGLN2"    "TAGLN3"    "TAOK2"     "TAX1BP3"   "TFPT"      "TLNRD1"    "TM4SF19"   "TMEM63B"  
+[309] "TMOD2"     "TMOD3"     "TNNI2"     "TNNI3"     "TNNT1"     "TNNT2"     "TNS3"      "TOPBP1"    "TPM1"      "TPM2"      "TPM3"     
+[320] "TPM4"      "TRIOBP"    "TRIP6"     "TRMT10A"   "TRPV4"     "TSC1"      "TTC17"     "TTN"       "TWF1"      "TWF2"      "USH1G"    
+[331] "UTRN"      "VANGL2"    "VCL"       "VILL"      "VPS11"     "VPS16"     "VPS18"  
+######################################################################
+
+sObj_afQC35 <- subset(scratch, subset = 
++                           nFeature_RNA > nFeatureCutoff[1] &
++                           nFeature_RNA < nFeatureCutoff[2] &
++                           nCount_RNA > EXPECTED_nREADS[1] &
++                           nCount_RNA < EXPECTED_nREADS[2] &
++                           percent.mito < mtCutoff
++ )
+> sObj_afQC1035 <- subset(scratch, subset = 
++                             nFeature_RNA > nFeatureCutoff[1] &
++                             nFeature_RNA < nFeatureCutoff[2] &
++                             nCount_RNA > EXPECTED_nREADS[1] &
++                             nCount_RNA < EXPECTED_nREADS[2] &
++                             percent.mito > mtCutoff[1] &
++                             percent.mito < mtCutoff[2] 
++ )
+> saveRDS(sObj_afQC1035,"AFTERqcSCRATCH1035mT.rds") 
+> DefaultAssay(sObj_afQC35) <- "RNA"
+> sObj_afQC1035 <- NormalizeData(
++     sObj_afQC1035,
++     assay = "RNA",
++     normalization.method = "LogNormalize",
++     scale.factor = 1e4,
++     verbose = FALSE
++ )
+> Layers(sObj_afQC35[["RNA"]]) 
+[1] "counts"
+> DefaultAssay(sObj_afQC35) <- "RNA"
+> sObj_afQC1035 <- NormalizeData(
++     sObj_afQC1035,
++     assay = "RNA",
++     normalization.method = "LogNormalize",
++     scale.factor = 1e4,
++     verbose = FALSE
++ )
+> Layers(sObj_afQC35[["RNA"]]) 
+[1] "counts"
+> sObj_afQC1035 <- AddModuleScore(
++     object   = sObj_afQC1035,
++     features = list(actin_use),
++     name     = "actin",
++     assay    = "RNA",
++     layer    = "data",   # 關鍵：你剛剛把 search=FALSE 關掉自動搜尋，就要指定 layer
++     search   = FALSE
++ )
+> head(sObj_afQC1035@meta.data)
+            orig.ident nCount_RNA nFeature_RNA percent.mito RatioMIT2 RatioMIT invasive     actin1
+Invasive_1    Invasive     610.04          404     22.46246 0.2279031 22.79031 Invasive 0.02840379
+Invasive_2    Invasive     162.00          120     32.09877 0.3271605 32.71605 Invasive 0.06087874
+Invasive_3    Invasive     250.02          194     25.20598 0.2560595 25.60595 Invasive 0.03367579
+Invasive_8    Invasive     355.00          241     22.53521 0.2281690 22.81690 Invasive 0.07298824
+Invasive_10   Invasive     220.01          167     27.27603 0.2773056 27.73056 Invasive 0.05293442
+Invasive_14   Invasive     272.01          171     32.72306 0.3272306 32.72306 Invasive 0.06052570
+> moduleList <- colnames(sObj_afQC1035@meta.data)[colnames(sObj_afQC1035@meta.data) == "actin1"]
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC1035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> sObj_afQC1035@meta.data$invasive <- factor(sObj_afQC1035@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC1035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> ggsave("scratch_ActinModulescore_MT1035_with_labels.svg", plot = p, device = "svg", width = 6, height = 7, dpi = 300)
+> mtCutoff <- c(20,35)
+> nFeatureCutoff <- c(100, 10000)
+> EXPECTED_nREADS <- c(100, 150000) # The RNA sequencing depth
+> 
+> qc1 <- plotIndividualQCs(data = metaData, column = "number_Genes") +
++     geom_hline(yintercept = nFeatureCutoff, linetype = "dashed", color = "red") + theme(aspect.ratio=1) + scale_y_log10()
+Warning message:
+In brewer.pal(n = length(unique(data$orig.ident)), name = "Dark2") :
+  minimal value for n is 3, returning requested palette with 3 different levels
+
+> 
+> qc2 <- plotIndividualQCs(data = metaData, column = "nCount_RNA") +
++     geom_hline(yintercept = EXPECTED_nREADS, linetype = "dashed", color = "red") + theme(aspect.ratio=1) + scale_y_log10()
+Warning message:
+In brewer.pal(n = length(unique(data$orig.ident)), name = "Dark2") :
+  minimal value for n is 3, returning requested palette with 3 different levels
+
+> 
+> qc3 <- plotIndividualQCs(data = metaData, column = "percent.mito") +
++     geom_hline(yintercept = mtCutoff, linetype = "dashed", color = "red") + theme(aspect.ratio=1) + scale_y_log10()
+Warning message:
+In brewer.pal(n = length(unique(data$orig.ident)), name = "Dark2") :
+  minimal value for n is 3, returning requested palette with 3 different levels
+
+> 
+> qc1 + qc2 + qc3 + plot_layout(ncol = 3, guides = "collect")
+> sObj_afQC1035 <- subset(scratch, subset = 
++                             nFeature_RNA > nFeatureCutoff[1] &
++                             nFeature_RNA < nFeatureCutoff[2] &
++                             nCount_RNA > EXPECTED_nREADS[1] &
++                             nCount_RNA < EXPECTED_nREADS[2] &
++                             percent.mito > mtCutoff[1] &
++                             percent.mito < mtCutoff[2] 
++ )
+> sObj_afQC2035 <- subset(scratch, subset = 
++                             nFeature_RNA > nFeatureCutoff[1] &
++                             nFeature_RNA < nFeatureCutoff[2] &
++                             nCount_RNA > EXPECTED_nREADS[1] &
++                             nCount_RNA < EXPECTED_nREADS[2] &
++                             percent.mito > mtCutoff[1] &
++                             percent.mito < mtCutoff[2] 
++ )
+> DefaultAssay(sObj_afQC35) <- "RNA"
+> sObj_afQC2035 <- NormalizeData(
++     sObj_afQC2035,
++     assay = "RNA",
++     normalization.method = "LogNormalize",
++     scale.factor = 1e4,
++     verbose = FALSE
++ )
+> Layers(sObj_afQC35[["RNA"]]) 
+[1] "counts"
+> sObj_afQC2035 <- AddModuleScore(
++     object   = sObj_afQC2035,
++     features = list(actin_use),
++     name     = "actin",
++     assay    = "RNA",
++     layer    = "data",   
++     search   = FALSE
++ )
+> saveRDS(sObj_afQC2035,"scratchMT2035.rds")
+> sObj_afQC2035@meta.data$invasive <- factor(sObj_afQC2035@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> ggsave("scratch_ActinModulescore_MT2035_with_labels.svg", plot = p, device = "svg", width = 6, height = 7, dpi = 300)
+> sObj_afQC2035 <- AddModuleScore(
++     object   = sObj_afQC2035,
++     features = list(emt_genes),
++     name     = "actin",
++     assay    = "RNA",
++     layer    = "data",  
++     search   = FALSE
++ )
+Warning: The following features are not present in the object: MMP10, PRKCDBP, CXCR7, DFNA5, LEPREL1, not searching for symbol synonyms
+> moduleList <- colnames(sObj_afQC2035@meta.data)[colnames(sObj_afQC2035@meta.data) == "emt_genes1"]
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> sObj_afQC2035 <- AddModuleScore(
++     object   = sObj_afQC2035,
++     features = list(emt_genes),
++     name     = "emt_genes",
++     assay    = "RNA",
++     layer    = "data",   
++     search   = FALSE
++ )
+Warning: The following features are not present in the object: MMP10, PRKCDBP, CXCR7, DFNA5, LEPREL1, not searching for symbol synonyms
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> moduleList <- colnames(sObj_afQC2035@meta.data)[colnames(sObj_afQC2035@meta.data) == "emt_genes1"]
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> ggsave("scratch_EMTgenesModulescore_MT2035_with_labels.svg", plot = p, device = "svg", width = 6, height = 7, dpi = 300)
+> EMT <- c("ABI3BP", "ACTA2", "ADAM12", "ANPEP", "APLP1", "AREG", "BASP1", "BDNF", "BGN", "BMP1", "CADM1", "CALD1", "CALU", "CAP2", "CAPG", "CD44", "CD59", "CDH11", "CDH2", "CDH6", "COL11A1", "COL12A1", "COL16A1", "COL1A1", "COL1A2", "COL3A1", "COL4A1", "COL4A2", "COL5A1", "COL5A2", "COL5A3", "COL6A2", "COL6A3", "COL7A1", "COL8A2", "COMP", "COPA", "CRLF1", "CTGF", "CTHRC1", "CXCL1", "CXCL12", "CXCL6", "CYR61", "DAB2", "DCN", "DKK1", "DPYSL3", "DST", "ECM1", "ECM2", "EDIL3", "EFEMP2", "ELN", "EMP3", "ENO2", "FAP", "FAS", "FBLN1", "FBLN2", "FBLN5", "FBN1", "FBN2", "FERMT2", "FGF2", "FLNA", "FMOD", "FN1", "FOXC2", "FSTL1", "FSTL3", "FUCA1", "FZD8", "GADD45A", "GADD45B", "GAS1", "GEM", "GJA1", "GLIPR1", "GLT25D1", "GPC1", "GPX7", "GREM1", "HTRA1", "ID2", "IGFBP2", "IGFBP3", "IGFBP4", "IL15", "IL32", "IL6", "IL8", "INHBA", "ITGA2", "ITGA5", "ITGAV", "ITGB1", "ITGB3", "ITGB5", "JUN", "LAMA1", "LAMA2", "LAMA3", "LAMC1", "LAMC2", "LEPRE1", "LGALS1", "LOX", "LOXL1", "LOXL2", "LRP1", "LRRC15", "LUM", "MAGEE1", "MATN2", "MATN3", "MCM7", "MEST", "MFAP5", "MGP", "MMP1", "MMP14", "MMP2", "MMP3", "MSX1", "MXRA5", "MYL9", "MYLK", "NID2", "NNMT", "NOTCH2", "NT5E", "NTM", "OXTR", "PCOLCE", "PCOLCE2", "PDGFRB", "PDLIM4", "PFN2", "PLAUR", "PLOD1", "PLOD2", "PLOD3", "PMEPA1", "PMP22", "POSTN", "PPIB", "PRRX1", "PRSS2", "PTHLH", "PTX3", "PVR", "QSOX1", "RGS4", "RHOB", "SAT1", "SCG2", "SDC1", "SDC4", "SERPINE1", "SERPINE2", "SERPINH1", "SFRP1", "SFRP4", "SGCB", "SGCD", "SGCG", "SLC6A8", "SLIT2", "SLIT3", "SNAI2", "SNTB1", "SPARC", "SPOCK1", "SPP1", "TAGLN", "TFPI2", "TGFB1", "TGFBI", "TGFBR3", "TGM2", "THBS1", "THBS2", "THY1", "TIMP1", "TIMP3", "TNC", "TNFAIP3", "TNFRSF11B", "TNFRSF12A", "TPM1", "TPM2", "TPM4", "VCAM1", "VCAN", "VEGFA", "VEGFC", "VIM", "WIPF1", "WNT5A")
+> sObj_afQC2035 <- AddModuleScore(
++     object   = sObj_afQC2035,
++     features = list(actin_use),
++     name     = "actin",
++     assay    = "RNA",
++     layer    = "data", 
++     search   = FALSE
++ )
+> sObj_afQC2035 <- AddModuleScore(
++     object   = sObj_afQC2035,
++     features = list(EMT),
++     name     = "EMTnormal",
++     assay    = "RNA",
++     layer    = "data",  
++     search   = FALSE
++ )
+Warning: The following features are not present in the object: ABI3BP, ANPEP, BDNF, CDH11, CDH2, CDH6, COL11A1, COL5A3, COMP, CRLF1, CTGF, CTHRC1, CXCL12, CYR61, DCN, ELN, FBLN5, FMOD, GAS1, GLT25D1, GPX7, GREM1, IL6, IL8, ITGB3, LAMA2, LEPRE1, LRRC15, LUM, MMP3, MSX1, NID2, NNMT, PCOLCE, PCOLCE2, PDGFRB, PMP22, POSTN, PRRX1, PRSS2, PTX3, SFRP4, SGCD, SGCG, SPP1, TGFBR3, TNFRSF11B, VCAM1, VCAN, not searching for symbol synonyms
+> moduleList <- colnames(sObj_afQC2035@meta.data)[colnames(sObj_afQC2035@meta.data) == "EMTnormal1"]
+> head(sObj_afQC2035@meta.data)
+            orig.ident nCount_RNA nFeature_RNA percent.mito RatioMIT2 RatioMIT invasive     actin1  emt_genes1   EMTnormal1
+Invasive_1    Invasive     610.04          404     22.46246 0.2279031 22.79031 Invasive 0.02774638  0.07342782 -0.026396715
+Invasive_2    Invasive     162.00          120     32.09877 0.3271605 32.71605 Invasive 0.06062924 -0.03448701 -0.051557051
+Invasive_3    Invasive     250.02          194     25.20598 0.2560595 25.60595 Invasive 0.03438303 -0.09604867  0.030320180
+Invasive_8    Invasive     355.00          241     22.53521 0.2281690 22.81690 Invasive 0.07082211  0.02324323  0.025390181
+Invasive_10   Invasive     220.01          167     27.27603 0.2773056 27.73056 Invasive 0.05322930  0.02441763  0.008315458
+Invasive_14   Invasive     272.01          171     32.72306 0.3272306 32.72306 Invasive 0.05909487  0.13299330  0.008951971
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> ggsave("scratch_EMTgenesNormalModulescore_MT2035_with_labels.svg", plot = p, device = "svg", width = 6, height = 7, dpi = 300)
+> mt_genes <- grep("^MT.", rownames(sObj_afQC2035), value = TRUE)   # mitochondrial
+> rb_genes <- grep("^RP[SL]", rownames(sObj_afQC2035), value = TRUE) # ribosomal (RPS/RPL)
+> 
+> # Combine
+> genes_to_remove <- c(mt_genes, rb_genes)
+> sObj_afQC2035 <- ScaleData(sObj_afQC2035, features = setdiff(rownames(sObj_afQC2035), genes_to_remove))
+Centering and scaling data matrix
+  |==============================================================================================================================================| 100%
+> moduleList <- colnames(sObj_afQC2035@meta.data)[colnames(sObj_afQC2035@meta.data) == "EMTnormal1"]
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> moduleList <- colnames(sObj_afQC2035@meta.data)[colnames(sObj_afQC2035@meta.data) == "actin1"]
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> ggsave("scratch_EMTgenesNormalModulescore_MT2035__removeMTribo_with_labels.svg", plot = p, device = "svg", width = 6, height = 7, dpi = 300)
+> mtCutoff <- 20
+> nFeatureCutoff <- c(100, 10000)
+> EXPECTED_nREADS <- c(100, 150000) # The RNA sequencing depth
+> 
+> sObj_afQC20 <- subset(scratch, subset = 
++                             nFeature_RNA > nFeatureCutoff[1] &
++                             nFeature_RNA < nFeatureCutoff[2] &
++                             nCount_RNA > EXPECTED_nREADS[1] &
++                             nCount_RNA < EXPECTED_nREADS[2] &
++                             percent.mito > mtCutoff[1] &
++                             percent.mito < mtCutoff[2] 
++ )
+Error in `subset()`:
+! No cells found
+Run `rlang::last_trace()` to see where the error occurred.
+> sObj_afQC20 <- subset(scratch, subset = 
++                             nFeature_RNA > nFeatureCutoff[1] &
++                             nFeature_RNA < nFeatureCutoff[2] &
++                             nCount_RNA > EXPECTED_nREADS[1] &
++                             nCount_RNA < EXPECTED_nREADS[2] &
++                             
++                             percent.mito < mtCutoff 
++ )
+> DefaultAssay(sObj_afQC35) <- "RNA"
+> sObj_afQC20 <- NormalizeData(
++     sObj_afQC20,
++     assay = "RNA",
++     normalization.method = "LogNormalize",
++     scale.factor = 1e4,
++     verbose = FALSE
++ )
+> Layers(sObj_afQC20[["RNA"]]) 
+[1] "counts" "data"  
+> DefaultAssay(sObj_afQC35) <- "RNA"
+> sObj_afQC2035 <- NormalizeData(
++     sObj_afQC2035,
++     assay = "RNA",
++     normalization.method = "LogNormalize",
++     scale.factor = 1e4,
++     verbose = FALSE
++ )
+> Layers(sObj_afQC2035[["RNA"]]) 
+[1] "counts"     "data"       "scale.data"
+> sObj_afQC20 <- AddModuleScore(
++     object   = sObj_afQC20,
++     features = list(actin_use),
++     name     = "actin",
++     assay    = "RNA",
++     layer    = "data",   
++     search   = FALSE
++ )
+> moduleList <- colnames(sObj_afQC20@meta.data)[colnames(sObj_afQC20@meta.data) == "actin1"]
+> sObj_afQC35@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> sObj_afQC20@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+Error in `$<-.data.frame`(`*tmp*`, invasive, value = c(2L, 2L, 2L, 2L,  : 
+  replacement has 208 rows, data has 170
+> moduleList <- colnames(sObj_afQC20@meta.data)[colnames(sObj_afQC20@meta.data) == "actin1"]
+> sObj_afQC20@meta.data$invasive <- factor(sObj_afQC35@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+Error in `$<-.data.frame`(`*tmp*`, invasive, value = c(2L, 2L, 2L, 2L,  : 
+  replacement has 208 rows, data has 170
+> 
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC2035@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> 
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC20@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> sObj_afQC20@meta.data$invasive <- factor(sObj_afQC20@meta.data$invasive, levels = c("NonInvasive", "Invasive"))
+> 
+> for (i in moduleList) {
++     p <- ggplot(sObj_afQC20@meta.data, aes(x = invasive, y = .data[[i]], fill = invasive)) +
++         geom_jitter(width = 0.2, size = 2, alpha = 0.3, color = "black", shape = 21, fill = "grey") + # Puntos más sutiles
++         # Violín plot y boxplot (en el frente)
++         geom_violin(trim = FALSE, alpha = 0.4, size = 1) + 
++         geom_boxplot(width = 0.15, outlier.shape = NA, alpha = 0.7, color = "black", size = 1)  + # Boxplot
++         theme_classic() + 
++         theme(
++             panel.grid = element_blank(), # Eliminar líneas de la cuadrícula
++             axis.line = element_line(color = "black", size = 1), # Aumentar el grosor de las líneas de los ejes
++             panel.border = element_blank(), # Eliminar el cuadro de alrededor
++             axis.text.x = element_text(size = 16), 
++             axis.text.y = element_text(size = 16), 
++             plot.title = element_text(size = 18),
++             legend.position = "none",       # Eliminar leyenda
++             axis.ticks.length = unit(0.15, "inches"), # Aumentar la longitud de las líneas de los ticks
++             axis.ticks = element_line(size = 1.5)  # Aumentar el grosor de las líneas de los ticks
++         ) +
++         ggtitle(str_to_title(str_sub(i, 1, -2))) +
++         theme(plot.title = element_text(hjust = 0.5)) + 
++         scale_fill_manual(values = c("NonInvasive" = "#2c9346", "Invasive" = "#ef5933")) +
++         ylab("Module score") + 
++         geom_pwc(aes(group = invasive), method = "wilcox_test", p.adjust.method = "bonferroni", step.increase = 0.1, tip.length = 0, vjust = 0.1, label = "{p.adj.signif}")
++     print(p)
++ }
+> ggsave("scratch_actinNormalModulescore_MT20__with_labels.svg", plot = p, device = "svg", width = 6, height = 7, dpi = 300)
+> qc1 <- plotIndividualQCs(data = metaData, column = "number_Genes") +
++     geom_hline(yintercept = nFeatureCutoff, linetype = "dashed", color = "red") + theme(aspect.ratio=1) + scale_y_log10()
+Warning message:
+In brewer.pal(n = length(unique(data$orig.ident)), name = "Dark2") :
+  minimal value for n is 3, returning requested palette with 3 different levels
+
+> 
+> qc2 <- plotIndividualQCs(data = metaData, column = "nCount_RNA") +
++     geom_hline(yintercept = EXPECTED_nREADS, linetype = "dashed", color = "red") + theme(aspect.ratio=1) + scale_y_log10()
+Warning message:
+In brewer.pal(n = length(unique(data$orig.ident)), name = "Dark2") :
+  minimal value for n is 3, returning requested palette with 3 different levels
+
+> 
+> qc3 <- plotIndividualQCs(data = metaData, column = "percent.mito") +
++     geom_hline(yintercept = mtCutoff, linetype = "dashed", color = "red") + theme(aspect.ratio=1) + scale_y_log10()
+Warning message:
+In brewer.pal(n = length(unique(data$orig.ident)), name = "Dark2") :
+  minimal value for n is 3, returning requested palette with 3 different levels
+
+> 
+> qc1 + qc2 + qc3 + plot_layout(ncol = 3, guides = "collect")
+> p_no_labels <- p +
++     labs(x = "", y = "", title = "") + # Eliminar etiquetas de los ejes y título
++     theme(
++         axis.text.x = element_blank(),   # Eliminar números del eje X
++         axis.text.y = element_blank(),   # Eliminar números del eje Y
++         axis.title.x = element_blank(),  # Eliminar título del eje X
++         axis.title.y = element_blank(),  # Eliminar título del eje Y
++         plot.title = element_blank(),    # Eliminar título del gráfico
++         stat_compare_means(label = NULL) # Eliminar etiquetas de p-valores y estrellas
++     )
+> ggsave("ModuleScoreActin_MT20Scratch_no_labels.svg", plot = p_no_labels, device = "svg", width = 4, height = 7)
